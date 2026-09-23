@@ -1,0 +1,91 @@
+{
+  "$id": "alpha.v1",
+  "title": "AlphaContract",
+  "description": "Identidade e métricas validadas de um alpha, com passport e lifecycle governados pela Alpha Governance.",
+  "type": "object",
+  "required": [
+    "alpha_id",
+    "strategy_id",
+    "status",
+    "metrics",
+    "passport"
+  ],
+  "properties": {
+    "alpha_id": {
+      "type": "string"
+    },
+    "strategy_id": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "candidate",
+        "champion",
+        "challenger",
+        "retired",
+        "vetoed"
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "required": [
+        "sharpe",
+        "max_drawdown",
+        "hit_rate"
+      ],
+      "properties": {
+        "sharpe": {
+          "type": "number"
+        },
+        "max_drawdown": {
+          "type": "number"
+        },
+        "hit_rate": {
+          "type": "number"
+        },
+        "sample_size": {
+          "type": "integer"
+        },
+        "cost_adjusted_return": {
+          "type": "number"
+        }
+      }
+    },
+    "passport": {
+      "type": "object",
+      "description": "Documentação obrigatória do alpha: hipótese, regime esperado, limites conhecidos",
+      "properties": {
+        "hypothesis": {
+          "type": "string"
+        },
+        "expected_regime": {
+          "type": "string"
+        },
+        "known_weaknesses": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "properties": {
+        "promoted_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retired_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

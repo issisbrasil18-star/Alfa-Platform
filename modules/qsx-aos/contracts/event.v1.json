@@ -1,0 +1,49 @@
+{
+  "$id": "event.v1",
+  "title": "EventEnvelope",
+  "description": "Envelope único do Event Store: verdade histórica com hash chain, replay e audit trail.",
+  "type": "object",
+  "required": [
+    "event_id",
+    "type",
+    "version",
+    "ts",
+    "seq",
+    "prev_hash",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string",
+      "description": "ex.: signal.created, risk.decided, execution.filled"
+    },
+    "version": {
+      "type": "string"
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "seq": {
+      "type": "integer",
+      "description": "sequência estrita no stream"
+    },
+    "prev_hash": {
+      "type": "string",
+      "description": "hash do evento anterior (hash chain)"
+    },
+    "payload": {
+      "type": "object"
+    },
+    "actor": {
+      "type": "string",
+      "description": "componente responsável"
+    },
+    "lineage": {
+      "type": "object"
+    }
+  }
+}

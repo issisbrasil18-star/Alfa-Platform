@@ -1,0 +1,88 @@
+{
+  "$id": "risk.v1",
+  "title": "RiskSnapshot + RiskDecision",
+  "description": "RiskSnapshot = estado REAL medido (nunca placeholder). RiskDecision = veredito determinístico do Risk Governor. Ambos viajam juntos: nenhuma decisão sem snapshot.",
+  "type": "object",
+  "required": [
+    "snapshot",
+    "decision"
+  ],
+  "properties": {
+    "snapshot": {
+      "type": "object",
+      "required": [
+        "snapshot_id",
+        "ts",
+        "gross_exposure",
+        "net_exposure",
+        "drawdown_pct",
+        "utilization"
+      ],
+      "description": "Medido do estado real: exposições, drawdown, VAR, utilização de limites",
+      "properties": {
+        "snapshot_id": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "gross_exposure": {
+          "type": "number"
+        },
+        "net_exposure": {
+          "type": "number"
+        },
+        "drawdown_pct": {
+          "type": "number"
+        },
+        "var_95": {
+          "type": "number"
+        },
+        "utilization": {
+          "type": "object",
+          "description": "uso por limite: {limite: utilizado/max}"
+        },
+        "open_positions": {
+          "type": "integer"
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": [
+        "decision_id",
+        "verdict",
+        "reason",
+        "policy_version"
+      ],
+      "properties": {
+        "decision_id": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "approve",
+            "reduce",
+            "veto"
+          ]
+        },
+        "approved_size": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "policy_version": {
+          "type": "string"
+        },
+        "guards_triggered": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

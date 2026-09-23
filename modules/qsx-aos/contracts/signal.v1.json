@@ -1,0 +1,81 @@
+{
+  "$id": "signal.v1",
+  "title": "SignalContract",
+  "description": "Sinal consolidado de uma estratégia após a decisão única do swarm (AI Consensus). Um sinal = uma proposta; nunca uma ordem.",
+  "type": "object",
+  "required": [
+    "signal_id",
+    "strategy_id",
+    "alpha_id",
+    "instrument",
+    "side",
+    "ts",
+    "strength",
+    "lineage"
+  ],
+  "properties": {
+    "signal_id": {
+      "type": "string"
+    },
+    "strategy_id": {
+      "type": "string",
+      "description": "ex.: tribot.trend_hunter"
+    },
+    "alpha_id": {
+      "type": "string"
+    },
+    "instrument": {
+      "type": "string"
+    },
+    "side": {
+      "enum": [
+        "long",
+        "short"
+      ]
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "strength": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "features": {
+      "type": "object"
+    },
+    "market_regime": {
+      "type": "string"
+    },
+    "consensus": {
+      "type": "object",
+      "description": "Decisão ÚNICA do swarm: um só sinal consolidado por instrumento/instante, nunca N votos paralelos"
+    },
+    "lineage": {
+      "type": "object",
+      "required": [
+        "strategy_id",
+        "alpha_id"
+      ],
+      "description": "Lineage Alpha/Signal/Order: todo sinal referencia de onde veio e para onde vai",
+      "properties": {
+        "strategy_id": {
+          "type": "string"
+        },
+        "alpha_id": {
+          "type": "string"
+        },
+        "parent_signal_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model_version": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

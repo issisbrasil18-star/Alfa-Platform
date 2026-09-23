@@ -1,0 +1,117 @@
+{
+  "$id": "execution.v1",
+  "title": "ExecutionIntent + ExecutionResult",
+  "description": "Intent criado só após RiskDecision aprovada e sem veto do Supervisor. Result preenche o ciclo até a reconciliation.",
+  "type": "object",
+  "required": [
+    "intent"
+  ],
+  "properties": {
+    "intent": {
+      "type": "object",
+      "required": [
+        "intent_id",
+        "decision_id",
+        "instrument",
+        "side",
+        "qty",
+        "mode",
+        "ts"
+      ],
+      "properties": {
+        "intent_id": {
+          "type": "string"
+        },
+        "decision_id": {
+          "type": "string"
+        },
+        "instrument": {
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "buy",
+            "sell"
+          ]
+        },
+        "qty": {
+          "type": "number"
+        },
+        "order_type": {
+          "enum": [
+            "market",
+            "limit"
+          ]
+        },
+        "limit_price": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tif": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "paper",
+            "testnet",
+            "live"
+          ]
+        },
+        "lineage": {
+          "type": "object",
+          "description": "signal_id → decision_id → intent_id (lineage ponta a ponta)"
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "result_id",
+        "intent_id",
+        "status"
+      ],
+      "properties": {
+        "result_id": {
+          "type": "string"
+        },
+        "intent_id": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "filled",
+            "partial",
+            "rejected",
+            "error",
+            "expired"
+          ]
+        },
+        "avg_fill_price": {
+          "type": "number"
+        },
+        "filled_qty": {
+          "type": "number"
+        },
+        "fees": {
+          "type": "number"
+        },
+        "slippage_bps": {
+          "type": "number"
+        },
+        "reconciliation_status": {
+          "enum": [
+            "pending",
+            "matched",
+            "broken"
+          ]
+        }
+      }
+    }
+  }
+}

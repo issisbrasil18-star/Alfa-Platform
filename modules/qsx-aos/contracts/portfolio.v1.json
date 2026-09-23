@@ -1,0 +1,65 @@
+{
+  "$id": "portfolio.v1",
+  "title": "PortfolioProposal",
+  "description": "Proposta determinística do Portfolio Brain a partir de sinais validados. Ainda sem força de ordem.",
+  "type": "object",
+  "required": [
+    "proposal_id",
+    "ts",
+    "positions",
+    "risk_snapshot_id"
+  ],
+  "properties": {
+    "proposal_id": {
+      "type": "string"
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_signal_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "positions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "instrument",
+          "target_weight",
+          "side"
+        ],
+        "properties": {
+          "instrument": {
+            "type": "string"
+          },
+          "target_weight": {
+            "type": "number"
+          },
+          "side": {
+            "enum": [
+              "long",
+              "short"
+            ]
+          },
+          "rationale": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "constraints_applied": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risk_snapshot_id": {
+      "type": "string",
+      "description": "Referência ao RiskSnapshot REAL medido no momento da proposta"
+    }
+  }
+}
