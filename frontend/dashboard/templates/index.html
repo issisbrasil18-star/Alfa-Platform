@@ -1,0 +1,35 @@
+{% extends "base.html" %} {% block content %}
+{% if health %}
+<section class="cards">
+  <div class="card"><h3>Saúde</h3>
+    <p>status: {{ health.status }} · cadeia: {{ 'OK' if health.components.event_store.chain_ok else 'QUEBRADA' }}</p>
+    <p>eventos: {{ health.components.event_store.event_count }} · cursor: {{ health.components.state_engine.cursor }}</p></div>
+  <div class="card"><h3>Estado</h3>
+    <p>aplicados: {{ state.applied_events }} · hash: {{ state.state_hash[:16] }}…</p></div>
+</section>
+<section>
+  <h2>Disparar ciclo paper</h2>
+  <form method="post">
+    <input name="symbol" placeholder="BTCUSDT" value="BTCUSDT">
+    <input name="equity" placeholder="10000" value="10000" type="number" step="any">
+    <button type="submit">Executar ciclo paper</button>
+  </form>
+</section>
+<section>
+  <h2>Posições</h2>
+  {% if state and state.positions %}
+  <table><tr><th>Instrumento</th><th>Quantidade</th></tr>
+  {% for k, v in state.positions.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p>sem posições</p>{% endif %}
+</section>
+<section>
+  <h2>Últimos eventos</h2>
+  {% if events %}
+  <table><tr><th>seq</th><th>tipo</th><th>correlation_id</th><th>hora</th></tr>
+  {% for e in events %}<tr><td>{{ e.seq }}</td><td>{{ e.type }}</td><td>{{ e.correlation_id }}</td><td>{{ e.timestamp }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p>sem eventos</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

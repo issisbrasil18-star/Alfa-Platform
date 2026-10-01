@@ -1,0 +1,134 @@
+"""Alfa-Platform API v1 — orquestração fina do pipeline paper.
+
+Toda autoridade (risco, execução, governança) vive em modules/qsx-aos.
+Esta API apenas orquestra: dados de mercado públicos -> sinal ->
+QuantEngine governado -> EventStore/StateEngine. PAPER_ONLY: não existe
+rota de ordem real, cliente de exchange nem credencial nesta camada.
+"""
+import os
+
+import backend.bootstrap as bootstrap  # noqa: F401 — sys.path do core
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
+
+from alpha.registry import AlphaRegistry
+from backend.api.governance_seed import ALPHA_ID, make_validated_passport
+from backend.services.market.binance_public import MarketDataError, MarketDataService
+from backend.services.signals.confluence import ConfluenceSignalGenerator
+from core.event_store.event_store import EventStore
+from core.state_engine import StateEngine
+from research.quant_engine import QuantEngine
+
+VERSION = "1.0.0"
+DEFAULT_STORE = os.environ.get("ALFA_EVENT_STORE_PATH", "alfa_events.db")
+
+
+def create_app(store_path=None, market=None, generator=None):
+    store = EventStore(store_path or DEFAULT_STORE)
+    engine_state = StateEngine(store, auto_recover=True)
+    registry = AlphaRegistry()
+    registry.register(make_validated_passport())
+    quant = QuantEngine(store, registry=registry)
+    market = market or MarketDataService()
+    generator = generator or ConfluenceSignalGenerator()
+
+    app = FastAPI(
+        title="Alfa-Platform API", version=VERSION,
+        description="Pipeline paper governado (PAPER_ONLY). Sem execução real.",
+    )
+
+    def _paper_meta():
+        ok, broken = store.verify_chain()
+        return {"mode": "PAPER", "live_trading_enabled": False,
+                "chain_ok": ok, "broken_seq": broken}
+
+    def _project_state():
+        engine_state.project()
+
+    @app.get("/")
+    def root():
+        return {"name": "Alfa-Platform API", "version": VERSION,
+                "mode": "PAPER", "live_trading_enabled": False,
+                "endpoints": ["/v1/health", "/v1/paper/run", "/v1/state",
+                              "/v1/events", "/v1/audit/verify"]}
+
+    @app.get("/v1/health")
+    def health():
+        ok, broken = store.verify_chain()
+        _project_state()
+        status = engine_state.status()
+        return {"status": "ok", "mode": "PAPER",
+                "live_trading_enabled": False,
+                "components": {
+                    "event_store": {"chain_ok": ok, "broken_seq": broken,
+                                    "event_count": len(store.events)},
+                    "state_engine": {"cursor": status["cursor"],
+                                     "applied_events": status["applied_events"]}}}
+
+    @app.post("/v1/paper/run")
+    def paper_run(symbol: str = "BTCUSDT", interval: str = "5m",
+                  equity: float = 10000.0):
+        try:
+            candles = market.fetch_candles(symbol=symbol, interval=interval)
+        except MarketDataError as exc:
+            return JSONResponse(status_code=503,
+                                content={"detail": f"market data: {exc}"})
+        generator.symbol = symbol
+        signal = generator.build(candles)
+        if signal is None:
+            return {"outcome": "no_signal", "signal_generated": False,
+                    "reason": generator.last_reason, "symbol": symbol,
+                    "candles": len(candles), **_paper_meta()}
+
+        candle = candles[-1]
+        corr = quant.correlation_id(signal["alpha_id"], signal["signal_id"], candle)
+        if store.get_by_correlation(corr):
+            return {"outcome": "already_processed", "signal_generated": True,
+                    "correlation_id": corr, **_paper_meta()}
+
+        result = quant.run(signal, candle, equity=equity)
+        _project_state()
+        return {"outcome": result["outcome"], "signal_generated": True,
+                "correlation_id": result["correlation_id"],
+                "fill": result.get("fill"),
+                "remaining_qty": result.get("remaining_qty"),
+                "events": [e["type"] for e in result["events"]],
+                **_paper_meta()}
+
+    @app.get("/v1/state")
+    def state():
+        _project_state()
+        status = engine_state.status()
+        return {**status, "mode": "PAPER", "live_trading_enabled": False}
+
+    @app.get("/v1/events")
+    def events(limit: int = Query(100, ge=1, le=1000)):
+        tail = store.events[-limit:]
+        return {"count": len(tail), "total": len(store.events),
+                "events": [{"id": e["event_id"], "seq": e["seq"],
+                            "type": e["type"],
+                            "correlation_id": e["correlation_id"],
+                            "timestamp": e["ts"]} for e in tail]}
+
+    @app.get("/v1/events/{correlation_id}")
+    def events_chain(correlation_id: str):
+        chain = store.get_by_correlation(correlation_id)
+        if not chain:
+            raise HTTPException(404, "nenhum evento com esse correlation_id")
+        return {"correlation_id": correlation_id, "count": len(chain),
+                "events": chain}
+
+    @app.get("/v1/audit/verify")
+    def audit_verify():
+        ok, broken = store.verify_chain()
+        return {"chain_ok": ok, "broken_seq": broken,
+                "event_count": len(store.events), "mode": "PAPER",
+                "live_trading_enabled": False}
+
+    app.state.store = store
+    app.state.registry = registry
+    app.state.quant = quant
+    return app
+
+
+app = create_app()

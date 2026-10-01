@@ -1,0 +1,8 @@
+{% extends "base.html" %} {% block content %}
+<h2>Eventos ({{ total }})</h2>
+{% if events %}
+<table><tr><th>seq</th><th>tipo</th><th>correlation_id</th><th>hora</th></tr>
+{% for e in events %}<tr><td>{{ e.seq }}</td><td>{{ e.type }}</td><td>{{ e.correlation_id }}</td><td>{{ e.timestamp }}</td></tr>{% endfor %}
+</table>
+{% else %}<p>sem eventos</p>{% endif %}
+{% endblock %}

@@ -1,12 +1,44 @@
 services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    environment:
+      ALFA_EVENT_STORE_PATH: /data/alfa_events.db
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - alfa_events:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dashboard
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional legacy core observability service for read-only QSX-AOS event store inspection
   core-observability:
+    profiles:
+      - observability
     build:
       context: .
       dockerfile: docker/Dockerfile.core-readonly
     environment:
       QSX_EVENT_STORE_PATH: /data/events.db
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - qsx_events:/data
     restart: unless-stopped
@@ -18,4 +50,5 @@ services:
       start_period: 10s
 
 volumes:
+  alfa_events:
   qsx_events:

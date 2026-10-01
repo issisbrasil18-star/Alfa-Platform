@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Alfa-Platform</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <nav>
+    <a href="{{ url_for('index') }}">Pipeline</a>
+    <a href="{{ url_for('events_page') }}">Eventos</a>
+    <a href="{{ url_for('audit_page') }}">Auditoria</a>
+    <span class="badge">PAPER ONLY — live trading disabled</span>
+  </nav>
+</header>
+<main>
+  {% with messages = get_flashed_messages() %}
+    {% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% if error %}<div class="error">Backend indisponível em {{ backend_url if backend_url is defined else '' }} — {{ error }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

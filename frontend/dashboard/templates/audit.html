@@ -1,0 +1,7 @@
+{% extends "base.html" %} {% block content %}
+<h2>Auditoria da cadeia de eventos</h2>
+{% if audit %}
+<p>cadeia íntegra: {{ 'SIM' if audit.chain_ok else 'NÃO' }} · eventos: {{ audit.event_count }}</p>
+{% if audit.broken_seq %}<p class="error">sequência quebrada em: {{ audit.broken_seq }}</p>{% endif %}
+{% else %}<p>sem resultado</p>{% endif %}
+{% endblock %}
