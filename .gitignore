@@ -10,3 +10,9 @@ __pycache__/
 *.db-wal
 *.db-shm
 .venv/
+# dados de runtime do track record e estado live — nunca versionar
+track_record.jsonl
+live_state/
+*.db-wal
+*.db-shm
+.venv/

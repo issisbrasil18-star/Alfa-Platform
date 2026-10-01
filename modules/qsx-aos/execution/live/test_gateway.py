@@ -1,0 +1,163 @@
+"""Gateway live — defesa em profundidade, fail-closed em cada camada."""
+import json
+
+import pytest
+
+from core.event_store.event_store import EventStore
+from execution.live.connector import ConnectorError
+from execution.live.gateway import (ACTIVATION_CONFIRM, ENV_API_KEY,
+                                    ENV_API_SECRET, ENV_LIVE_FLAG,
+                                    LiveExecutionGateway, LiveHalted,
+                                    LiveNotActivated)
+from execution.live.kill_switch import KillSwitch
+from risk.live_limits import LiveRiskLimits
+
+
+def activation_file(state_dir):
+    (state_dir / "live_activation.json").write_text(json.dumps({
+        "activated_by": "Ronal", "activated_at": "2026-10-01T00:00:00Z",
+        "exchange": "binance_spot_testnet", "confirm": ACTIVATION_CONFIRM,
+        "max_order_notional": 100.0, "max_global_notional": 500.0}))
+
+
+def live_env():
+    return {ENV_LIVE_FLAG: "1", ENV_API_KEY: "k", ENV_API_SECRET: "s"}
+
+
+class FakeConnector:
+    def __init__(self, status="NEW", fail=False):
+        self.status = status
+        self.fail = fail
+        self.calls = []
+
+    def place_limit_order(self, symbol, side, qty, price, cli):
+        self.calls.append(("place", cli))
+        if self.fail:
+            raise ConnectorError("boom")
+        return {"orderId": 111, "status": self.status}
+
+    def place_market_order(self, symbol, side, qty, cli):
+        self.calls.append(("place-mkt", cli))
+        return {"orderId": 222, "status": self.status}
+
+    def get_order(self, symbol, cli):
+        self.calls.append(("get", cli))
+        return {"orderId": 111, "status": self.status, "executedQty": "0"}
+
+
+def build(tmp_path, env=None, connector=None, limits=None,
+         with_activation=True):
+    if with_activation:
+        activation_file(tmp_path)
+    store = EventStore(str(tmp_path / "e.db"))
+    gateway = LiveExecutionGateway.build(
+        store, str(tmp_path), env=env if env is not None else live_env(),
+        connector=connector or FakeConnector(),
+        kill_switch=KillSwitch(str(tmp_path)),
+        risk_limits=limits)
+    return gateway, store
+
+
+def order(notional=50.0):
+    return {"symbol": "BTCUSDT", "side": "BUY", "qty": notional / 50000,
+            "price": 50000, "type": "LIMIT"}
+
+
+def submit_kwargs(now=1_000_000):
+    return dict(position_notional=0.0, global_notional=0.0, equity=10000.0,
+                day_pnl=0.0, now_ms=now)
+
+
+# ------------------------------------------------------------- ativação (G9)
+def test_inactive_without_env_flag(tmp_path):
+    with pytest.raises(LiveNotActivated):
+        build(tmp_path, env={})
+
+
+def test_inactive_without_activation_file(tmp_path):
+    with pytest.raises(LiveNotActivated):
+        build(tmp_path, env=live_env(), with_activation=False)
+
+
+def test_inactive_without_credentials(tmp_path):
+    activation_file(tmp_path)
+    env = live_env(); env[ENV_API_KEY] = ""
+    with pytest.raises(LiveNotActivated):
+        build(tmp_path, env=env)
+
+
+def test_activation_requires_explicit_confirm(tmp_path):
+    activation_file(tmp_path)
+    (tmp_path / "live_activation.json").write_text(json.dumps({
+        "activated_by": "x", "activated_at": "now",
+        "exchange": "binance_spot_testnet", "confirm": "vamos que vamos",
+        "max_order_notional": 100, "max_global_notional": 500}))
+    with pytest.raises(LiveNotActivated):
+        build(tmp_path, with_activation=False)
+
+
+# ------------------------------------------------------------- kill switch (G4)
+def test_halted_when_kill_switch_engaged(tmp_path):
+    gateway, _ = build(tmp_path)
+    gateway.kill_switch.engage("manual")
+    with pytest.raises(LiveHalted):
+        gateway.submit(order(), signal_id="s1", intent="entry", **submit_kwargs())
+
+
+# ------------------------------------------------------------- limites (G3)
+def test_risk_veto_records_event_without_order(tmp_path):
+    fc = FakeConnector()
+    gateway, store = build(tmp_path, connector=fc,
+                          limits=LiveRiskLimits(max_order_notional=10,
+                                                 max_global_notional=10))
+    res = gateway.submit(order(), signal_id="s1", intent="entry", **submit_kwargs())
+    assert res["outcome"] == "risk_veto"
+    assert fc.calls == []  # nunca chegou à exchange
+    assert store.events[0]["type"] == "LIVE_RISK_VETO"
+
+
+# ------------------------------------------------------------- fluxo e idempotência
+def test_place_happy_path_and_idempotent_resubmit(tmp_path):
+    fc = FakeConnector()
+    gateway, store = build(tmp_path, connector=fc)
+    r1 = gateway.submit(order(), signal_id="s1", intent="entry", **submit_kwargs())
+    assert r1["outcome"] == "placed" and r1["exchange_order_id"] == 111
+    assert store.events[-1]["type"] == "LIVE_ORDER_PLACED"
+    r2 = gateway.submit(order(), signal_id="s1", intent="entry",
+                        **submit_kwargs(2_000_000))
+    assert r2["outcome"] == "already_placed" and len(fc.calls) == 1
+    # intents diferentes geram client_order_id diferente
+    r3 = gateway.submit(order(), signal_id="s1", intent="add",
+                        **submit_kwargs(3_000_000))
+    assert r3["outcome"] == "placed" and len(fc.calls) == 2
+
+
+def test_connector_error_engages_kill_switch(tmp_path):
+    gateway, store = build(tmp_path, connector=FakeConnector(fail=True))
+    with pytest.raises(LiveHalted):
+        gateway.submit(order(), signal_id="s1", intent="entry", **submit_kwargs())
+    assert gateway.kill_switch.engaged() is True
+    assert any(e["type"] == "KILL_SWITCH_ENGAGED" for e in store.events)
+
+
+# ------------------------------------------------------------- reconciliação (G2)
+def test_reconcile_ok_and_mismatch_halts(tmp_path):
+    fc = FakeConnector(status="NEW")
+    gateway, store = build(tmp_path, connector=fc)
+    gateway.submit(order(), signal_id="s1", intent="entry", **submit_kwargs())
+    assert gateway.reconcile("BTCUSDT",
+                             gateway.client_order_id("BTCUSDT", "s1", "entry")
+                             )["mismatch"] is False
+    fc.status = "REJECTED"  # divergiu para um estado grave
+    res = gateway.reconcile("BTCUSDT",
+                            gateway.client_order_id("BTCUSDT", "s1", "entry"))
+    assert res["mismatch"] is True
+    assert gateway.kill_switch.engaged() is True  # halt automático
+    types = [e["type"] for e in store.events]
+    assert "LIVE_RECONCILIATION" in types and "KILL_SWITCH_ENGAGED" in types
+
+
+def test_reconcile_rejects_orphan_exchange_order(tmp_path):
+    gateway, _ = build(tmp_path)
+    with pytest.raises(ConnectorError):
+        gateway.reconcile("BTCUSDT", "ALFA-unknown")

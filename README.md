@@ -66,4 +66,15 @@ python3 -m pytest frontend/dashboard/tests -q            # 4
 
 ## Caminho para conta real
 
+Código de execução live agora EXISTE no core, mas continua **desativado e não aprovado**:
+
+- `modules/qsx-aos/execution/live/` — conector Binance Spot (HMAC, testnet primeiro), gateway com defesa em profundidade (ativação tripla, kill switch, hard limits, idempotência, reconciliação com halt automático) e kill switch auditável
+- `modules/qsx-aos/risk/live_limits.py` — hard limits live (notional por ordem/global/posição, stop diário, rate), fail-closed, aplicados no core
+- `scripts/activate_live.py` — ativação humana explícita e auditável (rascunho revisável)
+- `scripts/kill_switch.py` — CLI de emergência (status/engage/release)
+- `scripts/paper_cycler.py` — roda ciclos paper em intervalo fixo construindo o track record (os 90 dias do Gate 1 começam quando você o deixa rodando)
+- `modules/qsx-aos/observability/track_record.py` — relatório honesto do track record (marca PENDENTE o que os dados ainda não sustentam)
+
+Fluxo recomendado para chegar lá, em ordem: 1) rodar `paper_cycler.py` por 90 dias com métricas completas (requer lógica de saída/vendas no alpha, hoje buy-only); 2) validar o conector no TESTNET da Binance com chaves de testnet; 3) exercitar o kill switch; 4) revisar limites; 5) só então ativar com micro-capital. Detalhes e status por gate em `docs/LIVE_READINESS.md`.
+
 Nenhum atalho: os 10 gates de `docs/LIVE_READINESS.md` (track record paper ≥ 90 dias, conector live com reconciliação, limites de risco no core, kill switch testado, segredos em vault, observabilidade com alertas, runbook, conformidade legal, ativação humana explícita e capital incremental) devem ser aprovados um a um antes de qualquer capital real entrar em jogo.
