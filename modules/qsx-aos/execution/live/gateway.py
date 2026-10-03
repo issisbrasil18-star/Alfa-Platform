@@ -27,6 +27,9 @@ ACTIVATION_CONFIRM = "I ACCEPT LIVE TRADING RISK"
 ENV_LIVE_FLAG = "ALFA_LIVE_ENABLED"
 ENV_API_KEY = "ALFA_LIVE_API_KEY"
 ENV_API_SECRET = "ALFA_LIVE_API_SECRET"
+ENV_RISK_CURRENCY = "ALFA_RISK_CURRENCY"      # "USD" (padrão) ou "BRL"
+ENV_FX_BRL_PER_USDT = "ALFA_FX_BRL_PER_USDT"  # exigido se BRL (fail-closed)
+ENV_FX_MAX_AGE = "ALFA_FX_MAX_AGE_SECONDS"    # default 300
 
 
 class LiveNotActivated(Exception):
@@ -92,9 +95,15 @@ class LiveExecutionGateway:
         connector = connector or BinanceSpotConnector(
             api_key, api_secret, testnet=testnet)
         kill_switch = kill_switch or KillSwitch(state_dir)
+        currency = env.get(ENV_RISK_CURRENCY, "USD").upper()
         limits = risk_limits or LiveRiskLimits(
             max_order_notional=float(activation.data["max_order_notional"]),
-            max_global_notional=float(activation.data["max_global_notional"]))
+            max_global_notional=float(activation.data["max_global_notional"]),
+            risk_currency=currency,
+            brl_per_usdt=(float(env[ENV_FX_BRL_PER_USDT])
+                          if env.get(ENV_FX_BRL_PER_USDT) else None),
+            fx_max_age_seconds=int(
+                env.get(ENV_FX_MAX_AGE) or 300))
         return cls(store, activation, connector, kill_switch, limits)
 
     # -------------------------------------------------------------- idempotência

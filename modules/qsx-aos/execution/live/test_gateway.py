@@ -161,3 +161,21 @@ def test_reconcile_rejects_orphan_exchange_order(tmp_path):
     gateway, _ = build(tmp_path)
     with pytest.raises(ConnectorError):
         gateway.reconcile("BTCUSDT", "ALFA-unknown")
+
+
+def test_brl_env_flow_vetoes_without_fx(tmp_path):
+    """R$ 1.000 de limite global em BRL exige cotação; sem ela, veto."""
+    env = live_env()
+    env["ALFA_RISK_CURRENCY"] = "BRL"
+    env["ALFA_FX_BRL_PER_USDT"] = ""  # sem cotação
+    activation_file(tmp_path)
+    store = EventStore(str(tmp_path / "e.db"))
+    from risk.live_limits import RiskLimitVeto
+    gateway = LiveExecutionGateway.build(
+        store, str(tmp_path), env=env, connector=FakeConnector(),
+        kill_switch=KillSwitch(str(tmp_path)))
+    res = gateway.submit(order(), signal_id="s1", intent="entry",
+                         position_notional=0.0, global_notional=0.0,
+                         equity=10000.0, day_pnl=0.0, now_ms=1_000_000)
+    assert res["outcome"] == "risk_veto"
+    assert "fail-closed" in res["reason"]

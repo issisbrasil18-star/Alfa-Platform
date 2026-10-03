@@ -55,3 +55,34 @@ def test_missing_data_fail_closed():
         l.check(order(), None, 0.0, 10000.0, 0.0, 1)
     with pytest.raises(RiskLimitVeto):
         l.check(order(), 0.0, 0.0, 10000.0, None, 1)
+
+
+# --------------------------------------------------------- risco em BRL (FX fail-closed)
+def test_brl_without_fx_vetoes():
+    l = LiveRiskLimits(**L, risk_currency="BRL")
+    with pytest.raises(RiskLimitVeto):
+        l.check(order(), 0.0, 0.0, 10000.0, 0.0, 1_000_000)
+
+
+def test_brl_with_fresh_fx_passes_and_converts():
+    l = LiveRiskLimits(**L, risk_currency="BRL", brl_per_usdt=5.4,
+                      fx_ts_ms=1_000_000)
+    # notional 50 USD = 270 BRL > limite 100 BRL → veto (limites são em BRL)
+    with pytest.raises(RiskLimitVeto):
+        l.check(order(50), 0.0, 0.0, 10000.0, 0.0, 1_000_000)
+    # ordem de 15 USD = 81 BRL < 100 BRL → passa
+    assert l.check(order(15), 0.0, 0.0, 10000.0, 0.0, 1_000_000)
+
+
+def test_brl_stale_fx_vetoes():
+    l = LiveRiskLimits(**L, risk_currency="BRL", brl_per_usdt=5.4,
+                      fx_ts_ms=1_000_000, fx_max_age_seconds=300)
+    # cotação com 301s de idade = vencida
+    with pytest.raises(RiskLimitVeto):
+        l.check(order(15), 0.0, 0.0, 10000.0, 0.0, 1_000_000 + 301_000)
+
+
+def test_invalid_currency_fail_closed():
+    l = LiveRiskLimits(**L, risk_currency="EUR")
+    with pytest.raises(RiskLimitVeto):
+        l.check(order(), 0.0, 0.0, 10000.0, 0.0, 1)
