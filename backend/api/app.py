@@ -65,6 +65,25 @@ def create_app(store_path=None, market=None, generator=None):
                     "state_engine": {"cursor": status["cursor"],
                                      "applied_events": status["applied_events"]}}}
 
+    def _entry_vwap(symbol):
+        """VWAP de entrada derivado dos PAPER_FILLs do EventStore
+        (determinístico, replayable; o core continua a autoridade)."""
+        qty = cost = 0.0
+        for e in store.events:
+            if e["type"] != "PAPER_FILL":
+                continue
+            p = e["payload"] or {}
+            if p.get("instrument") != symbol or not p.get("qty"):
+                continue
+            q, pr = float(p["qty"]), float(p["price"])
+            if p.get("side") == "buy":
+                qty += q
+                cost += q * pr
+            else:
+                qty -= q
+                cost -= q * pr
+        return cost / qty if qty > 1e-12 else None
+
     @app.post("/v1/paper/run")
     def paper_run(symbol: str = "BTCUSDT", interval: str = "5m",
                   equity: float = 10000.0):
@@ -74,7 +93,24 @@ def create_app(store_path=None, market=None, generator=None):
             return JSONResponse(status_code=503,
                                 content={"detail": f"market data: {exc}"})
         generator.symbol = symbol
-        signal = generator.build(candles)
+        _project_state()
+        positions = engine_state.state["positions"]
+        position = float(positions.get(symbol, 0.0))
+        # State Engine é a autoridade de estado: sincroniza o cache do engine
+        quant.positions = {k: float(v) for k, v in positions.items()}
+
+        signal = None
+        if position > 1e-12:
+            # com posição aberta: só saída (round-trip limpo, sem piramidação)
+            vwap = _entry_vwap(symbol)
+            signal = generator.build_exit(candles, position, vwap)
+            if signal is None:
+                return {"outcome": "hold", "signal_generated": False,
+                        "reason": generator.last_reason, "symbol": symbol,
+                        "position": position, "entry_vwap": vwap,
+                        "candles": len(candles), **_paper_meta()}
+        else:
+            signal = generator.build(candles)
         if signal is None:
             return {"outcome": "no_signal", "signal_generated": False,
                     "reason": generator.last_reason, "symbol": symbol,
@@ -88,8 +124,11 @@ def create_app(store_path=None, market=None, generator=None):
 
         result = quant.run(signal, candle, equity=equity)
         _project_state()
+        if signal.get("exit_reason"):
+            result = {**result, "exit_reason": signal["exit_reason"]}
         return {"outcome": result["outcome"], "signal_generated": True,
                 "correlation_id": result["correlation_id"],
+                "exit_reason": result.get("exit_reason"),
                 "fill": result.get("fill"),
                 "remaining_qty": result.get("remaining_qty"),
                 "events": [e["type"] for e in result["events"]],

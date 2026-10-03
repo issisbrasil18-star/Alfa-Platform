@@ -11,11 +11,79 @@ class ConfluenceSignalGenerator:
 
     Never connects to live exchanges or places orders. Calculates signal
     strength in [0, 1] with zero quantity.
+
+    Exits (round-trips): `build_exit` avalia regras de saída determinísticas
+    sobre a posição atual — stop-loss, take-profit e quebra de tendência,
+    nesta prioridade. A venda fecha a posição inteira; o sizing é do engine.
     """
 
-    def __init__(self, symbol: str = "BTCUSDT"):
+    def __init__(self, symbol: str = "BTCUSDT", stop_loss_pct: float = 2.0,
+                 take_profit_pct: float = 4.0):
         self.symbol = str(symbol)
+        self.stop_loss_pct = float(stop_loss_pct)
+        self.take_profit_pct = float(take_profit_pct)
         self.last_reason = None
+
+    # ------------------------------------------------------------ exits
+    def build_exit(self, candles: list, position_qty: float,
+                   entry_vwap: float | None) -> dict | None:
+        """Saída determinística quando há posição aberta.
+
+        Prioridade: stop-loss > take-profit > quebra de tendência.
+        Requer posição > 0 e VWAP de entrada conhecida; sem VWAP não há
+        stop/take (fail-closed: segura até a quebra de tendência).
+        """
+        if position_qty is None or float(position_qty) <= 0:
+            self.last_reason = "no open position"
+            return None
+        if not candles or len(candles) < 30:
+            self.last_reason = (
+                f"Insufficient candles: got {len(candles) if candles else 0}, need >= 30"
+            )
+            return None
+
+        closes = [float(c["close"]) for c in candles]
+        highs = [float(c["high"]) for c in candles]
+        lows = [float(c["low"]) for c in candles]
+        last = closes[-1]
+        reason = None
+
+        if entry_vwap and float(entry_vwap) > 0:
+            vwap = float(entry_vwap)
+            if last <= vwap * (1.0 - self.stop_loss_pct / 100.0):
+                reason = f"stop_loss: {last} <= {vwap} x (1 - {self.stop_loss_pct}%)"
+            elif last >= vwap * (1.0 + self.take_profit_pct / 100.0):
+                reason = f"take_profit: {last} >= {vwap} x (1 + {self.take_profit_pct}%)"
+
+        if reason is None:
+            regime = classify_regime(closes, highs=highs, lows=lows)
+            ema21 = ema(closes, 21)
+            if regime != "trending_up":
+                reason = f"trend_exit: regime is '{regime}'"
+            elif ema21 and last < ema21[-1]:
+                reason = f"trend_exit: close {last} < EMA21 {ema21[-1]}"
+
+        if reason is None:
+            self.last_reason = "hold: no exit rule triggered"
+            return None
+
+        self.last_reason = None
+        last_3 = candles[-3:]
+        raw_str = "|".join(
+            f"{float(c['open']):.8f}:{float(c['high']):.8f}:{float(c['low']):.8f}:{float(c['close']):.8f}:{float(c['volume']):.8f}"
+            for c in last_3
+        ) + f"|exit|{reason}|{float(entry_vwap or 0):.8f}"
+        signal_id = hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
+
+        return {
+            "alpha_id": "tribot.confluence.v1",
+            "signal_id": signal_id,
+            "instrument": self.symbol,
+            "side": "sell",
+            "strength": 1.0,
+            "qty": 0.0,
+            "exit_reason": reason,
+        }
 
     def build(self, candles: list) -> dict | None:
         """Evaluate confluence rules on closed candle series.

@@ -23,8 +23,10 @@ cd modules/qsx-aos && python3 -m observability.track_record \
     ../../alfa_events.db '{"BTCUSDT": <preco_atual>}' ../../track_report.json
 ```
 
-Pendências explícitas até o Gate 1 passar: 90 dias de operação contínua e
-round-trips (o alpha é buy-only; lógica de saída pendente).
+O alpha fecha round-trips: com posição aberta, cada ciclo avalia saídas
+determinísticas (stop-loss 2% > take-profit 4% > quebra de tendência) e a
+venda fecha a posição inteira (regra `hold` quando nenhuma sai). Pendência
+do Gate 1: 90 dias de operação contínua com métricas positivas.
 
 ## 3. Verificar a testnet (Gate 2)
 

@@ -8,10 +8,10 @@ Aplicação consolidada do ecossistema de trading — **PAPER_ONLY / RESEARCH**.
 
 | Componente | Caminho | Testes |
 |---|---|---|
-| QSX-AOS Core (soberano: risco, execução paper + live hard-gated, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 121 |
-| Serviço de dados de mercado (klines públicos Binance, só candle fechado, cache 60s, fail-closed) | `backend/services/market/` | 9 (junto com sinais) |
-| Gerador de sinal por confluência (EMA21 + RSI14 + regime ADX, determinístico) | `backend/services/signals/` | idem |
-| API backend versionada `/v1` (health, paper/run idempotente, state, events, audit) | `backend/api/` | 7 |
+| QSX-AOS Core (soberano: risco, execução paper + live hard-gated, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 124 |
+| Serviço de dados de mercado (klines públicos Binance, só candle fechado, cache 60s, fail-closed) | `backend/services/market/` | 16 (junto com sinais) |
+| Gerador de sinal por confluência (EMA21 + RSI14 + regime ADX) **com saídas: stop 2% > realize 4% > quebra de tendência; venda fecha posição inteira** | `backend/services/signals/` | idem |
+| API backend versionada `/v1` (health, paper/run com round-trips buy → exit → re-entry, state, events, audit) | `backend/api/` | 9 |
 | Dashboard web (pipeline, posições, eventos, auditoria, disparo de ciclo paper) | `frontend/dashboard/` | 4 |
 | Dashboards legados Zeus / Alfa Ômega (não integrados ao pipeline) | `modules/zeus/`, `modules/alfa-omega/` | — |
 | Docker (api + dashboard, bind 127.0.0.1) e quickstart local | `docker/`, `run-local.sh` | build não validado neste ambiente |
@@ -50,7 +50,7 @@ Toda autoridade vive em `modules/qsx-aos`. Os adapters em `backend/{risk,governa
 ## Testes
 
 ```bash
-cd modules/qsx-aos && python3 -m pytest -q tests        # 121
+cd modules/qsx-aos && python3 -m pytest -q tests        # 124
 python3 -m pytest backend/services/tests -q              # 9
 python3 -m pytest backend/api/tests -q                   # 7
 python3 -m pytest frontend/dashboard/tests -q            # 4

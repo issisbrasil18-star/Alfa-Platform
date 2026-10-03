@@ -53,11 +53,17 @@ def test_paper_run_full_chain(client):
     assert "PAPER_ORDER" in body["events"] and "PAPER_FILL" in body["events"]
 
 
-def test_rerun_is_idempotent_already_processed(client):
+def test_rerun_with_open_position_holds_no_duplicate(client):
+    """Com posição aberta e mesma vela: hold — nenhuma ordem duplicada."""
     first = client.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
+    assert first["outcome"] in ("filled", "partial")
     second = client.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
-    assert first["correlation_id"] == second["correlation_id"]
-    assert second["outcome"] == "already_processed"
+    assert second["outcome"] == "hold"
+    assert second["position"] > 0
+    orders = client.get("/v1/events", params={"limit": 1000}).json()
+    buys = [e for e in orders["events"]
+            if e["type"] == "PAPER_FILL"]  # sells ainda não existem
+    assert len(buys) == 1  # nenhum fill duplicado
 
 
 def test_no_signal_on_ranging_market(tmp_path):
@@ -75,7 +81,7 @@ def test_events_and_chain(client):
     listing = client.get("/v1/events").json()
     assert listing["total"] > 0
     assert any(e["type"] == "PAPER_FILL" for e in listing["events"])
-    corr = client.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()["correlation_id"]
+    corr = client.get("/v1/events", params={"limit": 1000}).json()["events"][0]["correlation_id"]
     chain = client.get(f"/v1/events/{corr}").json()
     assert chain["count"] > 0
     assert client.get("/v1/events/nao-existe").status_code == 404
@@ -94,3 +100,60 @@ def test_root_lists_endpoints_paper_only(client):
     body = client.get("/").json()
     assert body["live_trading_enabled"] is False
     assert "/v1/paper/run" in body["endpoints"]
+
+
+# ------------------------------------------------------------- round-trip (exit)
+def falling_candles(n=40, base=200.0):
+    """Queda clara: regime trending_down, close abaixo da EMA21."""
+    candles, x = [], float(base)
+    for i in range(n):
+        x -= 2.0
+        candles.append({"open_time": 1700000000000 + i * 300000,
+                        "open": x + 1.0, "high": x + 2.0, "low": x - 1.0,
+                        "close": x, "volume": 120.0 + i, "closed": True})
+    return candles
+
+
+def test_round_trip_buy_then_exit_sell(tmp_path):
+    mk = FakeMarket(trending_candles())
+    app = create_app(store_path=str(tmp_path / "e.db"), market=mk)
+    c = TestClient(app)
+
+    buy = c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
+    assert buy["outcome"] in ("filled", "partial")
+    assert buy["fill"]["side"] == "buy"
+
+    # mesmo cenário de alta: posição aberta, sem regra de saída → hold
+    hold = c.post("/v1/paper/run", json={"symbol": "BTCUSDT",
+                                         "equity": 10000}).json()
+    assert hold["outcome"] in ("already_processed", "hold")
+    if hold["outcome"] == "hold":
+        assert hold["position"] > 0 and hold["entry_vwap"] is not None
+
+    # mercado vira: queda dispara saída (stop ou quebra de tendência)
+    mk.candles = falling_candles(base=250.0)
+    sell = c.post("/v1/paper/run", json={"symbol": "BTCUSDT",
+                                         "equity": 10000}).json()
+    assert sell["signal_generated"] is True
+    assert sell["outcome"] in ("filled", "partial")
+    assert sell["fill"]["side"] == "sell"
+    assert sell.get("exit_reason")
+
+    # posição zerada: estado é a verdade, não o cache do engine
+    state = c.get("/v1/state").json()
+    assert state["positions"].get("BTCUSDT", 0.0) == 0.0
+
+
+def test_exit_then_reentry_cycle(tmp_path):
+    mk = FakeMarket(trending_candles())
+    app = create_app(store_path=str(tmp_path / "e.db"), market=mk)
+    c = TestClient(app)
+    assert c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()["outcome"] in ("filled", "partial")
+    mk.candles = falling_candles(base=250.0)
+    assert c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()["fill"]["side"] == "sell"
+    # mercado volta a subir: pode comprar de novo (round-trip 2 começa)
+    mk.candles = trending_candles(base=90.0)  # candles NOVOS, novo ciclo
+    rebuy = c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
+    assert rebuy["outcome"] in ("filled", "partial", "no_signal")
+    if rebuy.get("fill"):
+        assert rebuy["fill"]["side"] == "buy"

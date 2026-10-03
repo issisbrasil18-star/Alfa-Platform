@@ -112,7 +112,13 @@ class QuantEngine:
 
         # 4. proposta determinística do PortfolioBrain
         price = float(candle["close"])
-        order = self.brain.propose(signal, price, equity)
+        if signal["side"] == "sell":
+            # saída fecha a posição INTEIRA (round-trip determinístico);
+            # o sizing de entrada continua com o PortfolioBrain
+            order = {"instrument": instrument, "side": "sell",
+                     "qty": position, "type": "market"}
+        else:
+            order = self.brain.propose(signal, price, equity)
         emit("PORTFOLIO_PROPOSAL", order)
 
         # 5. RiskGovernor: autorização obrigatória

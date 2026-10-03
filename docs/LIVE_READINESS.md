@@ -13,7 +13,7 @@ Código implementado nesta release (com testes) — **nenhum gate APROVADO ainda
 
 | Gate | Código | Aprovação |
 |---|---|---|
-| 1. Track record paper | `modules/qsx-aos/observability/track_record.py` + `scripts/paper_cycler.py` (90 dias começam a contar com o cycler rodando) | PENDENTE — exigem 90 dias de operação e round-trips |
+| 1. Track record paper | `observability/track_record.py` + `scripts/paper_cycler.py`; round-trips implementados (stop 2% / realize 4% / tendência; venda fecha posição inteira) | PENDENTE — exige 90 dias de operação contínua e métricas positivas |
 | 2. Conector live + reconciliação | `modules/qsx-aos/execution/live/connector.py` (Binance Spot, HMAC, testnet) + `gateway.py` (reconcile com halt automático) | PENDENTE — requer validação em testnet com chaves do owner |
 | 2b. Conectividade | `scripts/testnet_check.py` (ping + drift de relógio + conta assinada opcional) | PENDENTE — **451 geo-bloqueio da Binance no Brasil (02/10/2026)**: validar na máquina de operação ou trocar de corretora |
 | 3. Hard limits de risco | `modules/qsx-aos/risk/live_limits.py` (notional por ordem/global/posição, stop diário, rate) — aplicado no core, fail-closed; suporte a **BRL com cotação fail-closed** (`ALFA_RISK_CURRENCY=BRL`) | PENDENTE — valores finais dependem do track record |

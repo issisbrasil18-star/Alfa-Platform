@@ -114,9 +114,15 @@ Nunca por imports internos, e nunca executa direto na exchange.
       auditável), `scripts/kill_switch.py`, `scripts/paper_cycler.py`,
       `scripts/testnet_check.py`
 - [x] **Track record de paper (Gate 1)** — `observability/track_record.py`:
-      relatório honesto do EventStore; marca PENDENTE métricas que os dados
-      ainda não sustentam (90 dias de operação, round-trips — o alpha
-      tribot.confluence.v1 é buy-only, lógica de saída pendente)
+      relatório honesto do EventStore; marca PENDENTE o que os dados ainda
+      não sustentam (90 dias de operação)
+- [x] **Lógica de saída no alpha (round-trips)** — venda fecha a posição
+      INTEIRA (sizing no engine, não no sinal); saídas determinísticas com
+      prioridade stop-loss 2% > take-profit 4% > quebra de tendência
+      (`backend/services/signals/confluence.py:build_exit`); RiskGovernor
+      isenta saídas de redução do teto por ordem (vetar stop-loss não
+      reduz risco); com posição aberta o ciclo só avalia saída
+      (sem piramidação); VWAP de entrada derivado do EventStore
 - [ ] **Fase 1** — fusão controlada do QSX v5.1 MARKET RC 1.6 com os
       componentes ainda superiores dos RC 0.1 / 1.0 / 1.4
 - [ ] **Fase 2** — implementação dos contratos nos componentes

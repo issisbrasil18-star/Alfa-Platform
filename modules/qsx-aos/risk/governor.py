@@ -15,6 +15,11 @@ class RiskGovernor:
         notional = float(order["qty"]) * float(price)
         if float(order["qty"]) <= 0:
             return False, "veto", "qty inválida"
+        if (order["side"] == "sell"
+                and 0 < float(order["qty"]) <= float(position_qty)):
+            # saída REDUZ exposição: isenta do teto por ordem — vetar um
+            # stop-loss por notional seria perigoso e não reduz risco
+            return True, "approve", "saída reduz exposição"
         if notional > self.max_order_notional:
             return False, "veto", f"notional {notional:.2f} acima do limite {self.max_order_notional}"
         projected = position_qty + (float(order["qty"]) if order["side"] == "buy" else -float(order["qty"]))
