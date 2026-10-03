@@ -13,8 +13,23 @@ Aplicação consolidada do ecossistema de trading — **PAPER_ONLY / RESEARCH**.
 | Gerador de sinal por confluência (EMA21 + RSI14 + regime ADX) **com saídas: stop 2% > realize 4% > quebra de tendência; venda fecha posição inteira** | `backend/services/signals/` | idem |
 | API backend versionada `/v1` (health, paper/run com round-trips buy → exit → re-entry, state, events, audit) | `backend/api/` | 9 |
 | Dashboard web (pipeline, posições, eventos, auditoria, disparo de ciclo paper) | `frontend/dashboard/` | 4 |
-| Dashboards legados Zeus / Alfa Ômega (não integrados ao pipeline) | `modules/zeus/`, `modules/alfa-omega/` | — |
+| Dashboards legados Zeus / Alfa Ômega (curadoria: ideia de portfólio+alertas no backlog do P2; código arquivado sem mescla) | `archive/legacy-dashboards/` | — |
 | Docker (api + dashboard + **cycler 24/7**, bind 127.0.0.1) e quickstart local | `docker/`, `docker-compose.yml`, `run-local.sh` | build não validado neste ambiente |
+
+## Estado da unificação (03/10/2026)
+
+Todos os projetos do ecossistema foram consolidados neste repositório:
+
+| Repo | Status |
+|---|---|
+| **Alfa-Platform** (este) | Projeto único: core soberano + serviços + API + dashboard + live hard-gated |
+| qsx-aos-core | Arquivado — snapshot antigo do core, superseded por `modules/qsx-aos` (124 testes) |
+| Agente-Zeus | Arquivado — dashboard CoinGecko de portfólio; melhor ideia (carteira + alertas) no backlog do P2, código em `archive/legacy-dashboards/` |
+| Agente-Alfa-omega | Arquivado — código idêntico ao Agente-Zeus |
+
+Curadoria aplicada: nenhum indicador dos legados supera EMA21/RSI14/ADX/OBV
++ regime do core; código inferior não foi mesclado na autoridade (ver
+`archive/legacy-dashboards/CURATION.md`).
 
 ## Como rodar
 
