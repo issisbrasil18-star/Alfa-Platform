@@ -12,10 +12,23 @@ uvicorn backend.api.app:app --port 8000
 cd frontend/dashboard && python app.py
 ```
 
+## 1b. Deixar rodando 24/7 (o relógio dos 90 dias)
+
+**Com Docker (recomendado)** — o serviço `cycler` já está no compose:
+
+```bash
+MARKET_DATA_SOURCE=coinbase docker compose up -d api dashboard cycler
+docker compose logs -f cycler            # vê os ciclos
+docker compose exec cycler tail -f /data/track_record.jsonl
+```
+
+**Sem Docker** — exemplo systemd em `scripts/systemd/alfa-paper-cycler.service`
+(instalação comentada no próprio arquivo).
+
 ## 2. Construir o track record (Gate 1)
 
 ```bash
-# deixa rodando na máquina que hospeda a API (systemd/tmux); 90 dias contam daqui
+# alternativa manual (o serviço cycler já faz isso sozinho)
 python3 scripts/paper_cycler.py --interval 300 --api http://127.0.0.1:8000
 
 # relatório honesto do track record (exit 1 = Gate 1 pendente)
@@ -35,6 +48,11 @@ python3 scripts/testnet_check.py            # ping + drift de relógio
 ALFA_LIVE_API_KEY=... ALFA_LIVE_API_SECRET=... \
     python3 scripts/testnet_check.py --account   # valida assinatura
 ```
+
+> **Atenção (BR):** os DADOS de mercado vêm de api.binance.com, que
+> também responde 451 no Brasil. Use `MARKET_DATA_SOURCE=coinbase` — o
+> Coinbase Exchange (api.exchange.coinbase.com) atende normalmente e já
+> está integrado com o mesmo contrato (só candle fechado, fail-closed).
 
 **451 = bloqueio geográfico** (Binance no Brasil): rode na máquina de
 operação ou troque o conector por corretora acessível.

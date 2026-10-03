@@ -15,7 +15,7 @@ Código implementado nesta release (com testes) — **nenhum gate APROVADO ainda
 |---|---|---|
 | 1. Track record paper | `observability/track_record.py` + `scripts/paper_cycler.py`; round-trips implementados (stop 2% / realize 4% / tendência; venda fecha posição inteira) | PENDENTE — exige 90 dias de operação contínua e métricas positivas |
 | 2. Conector live + reconciliação | `modules/qsx-aos/execution/live/connector.py` (Binance Spot, HMAC, testnet) + `gateway.py` (reconcile com halt automático) | PENDENTE — requer validação em testnet com chaves do owner |
-| 2b. Conectividade | `scripts/testnet_check.py` (ping + drift de relógio + conta assinada opcional) | PENDENTE — **451 geo-bloqueio da Binance no Brasil (02/10/2026)**: validar na máquina de operação ou trocar de corretora |
+| 2b. Conectividade | `scripts/testnet_check.py` (ping + drift de relógio + conta assinada opcional); dados de mercado já têm fallback Coinbase (`MARKET_DATA_SOURCE=coinbase`) | PENDENTE — **451 geo-bloqueio da Binance no Brasil (02/10/2026)**: validar na máquina de operação ou trocar de corretora |
 | 3. Hard limits de risco | `modules/qsx-aos/risk/live_limits.py` (notional por ordem/global/posição, stop diário, rate) — aplicado no core, fail-closed; suporte a **BRL com cotação fail-closed** (`ALFA_RISK_CURRENCY=BRL`) | PENDENTE — valores finais dependem do track record |
 | 4. Kill switch | `modules/qsx-aos/execution/live/kill_switch.py` + `scripts/kill_switch.py` (status/engage/release, fail-closed em arquivo ilegível) | PENDENTE — requer exercício operacional documentado |
 | 5. Segredos em vault | conectores leem APENAS env/vault; `.env.example` proíbe chaves; nenhuma chave no código | PENDENTE — definir vault real |

@@ -198,3 +198,65 @@ def test_dataset_manifest():
     h3 = dataset_manifest(candles_modified)
 
     assert h1 != h3
+
+
+# ------------------------------------------- fonte Coinbase (fallback BR)
+import time as _time
+from backend.services.market.coinbase_public import CoinbaseMarketService
+from backend.services.market import market_service_from_env
+
+
+class _Resp:
+    def __init__(self, payload):
+        self.payload, self.status = payload, 200
+
+    def read(self):
+        return json.dumps(self.payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_coinbase_fetch_drops_open_candle_and_orders_chronologically(monkeypatch):
+    now = int(_time.time())
+    closed_a = [now - 1200, 99.0, 101.0, 100.0, 100.5, 10.0]   # mais antigo
+    closed_b = [now - 600, 100.0, 102.0, 100.5, 101.5, 11.0]   # mais recente
+    forming = [now - 60, 101.0, 103.0, 101.5, 102.0, 5.0]      # em formação
+    # Coinbase: newest-first
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout=None: _Resp([forming, closed_b, closed_a]))
+    svc = CoinbaseMarketService(ttl_seconds=60)
+    candles = svc.fetch_candles("BTCUSDT", "5m", 10)
+    assert len(candles) == 2 and all(c["closed"] for c in candles)
+    assert candles[0]["close"] == 100.5 and candles[-1]["close"] == 101.5
+    assert candles[0]["open_time"] < candles[1]["open_time"]
+    # campo low/high/open/close mapeados nas posições do Coinbase
+    assert candles[1]["low"] == 100.0 and candles[1]["high"] == 102.0
+
+
+def test_coinbase_error_fail_closed(monkeypatch):
+    class _Bad:
+        status = 503
+        def read(self):
+            return b"{}"
+    def _raise(req, timeout=None):
+        raise urllib.error.HTTPError("url", 503, "unavailable", {}, None)
+    monkeypatch.setattr(urllib.request, "urlopen", _raise)
+    svc = CoinbaseMarketService()
+    with pytest.raises(MarketDataError):
+        svc.fetch_candles("BTCUSDT", "5m", 10)
+
+
+def test_factory_default_is_binance():
+    svc = market_service_from_env({})
+    assert type(svc).__name__ == "MarketDataService"
+
+
+def test_factory_coinbase_and_fail_closed_on_invalid():
+    assert type(market_service_from_env(
+        {"MARKET_DATA_SOURCE": "coinbase"})).__name__ == "CoinbaseMarketService"
+    with pytest.raises(ValueError):
+        market_service_from_env({"MARKET_DATA_SOURCE": "kraken"})

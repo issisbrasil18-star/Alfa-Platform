@@ -13,7 +13,8 @@ from fastapi.responses import JSONResponse
 
 from alpha.registry import AlphaRegistry
 from backend.api.governance_seed import ALPHA_ID, make_validated_passport
-from backend.services.market.binance_public import MarketDataError, MarketDataService
+from backend.services.market import MarketDataError, market_service_from_env
+from backend.services.market.binance_public import MarketDataService
 from backend.services.signals.confluence import ConfluenceSignalGenerator
 from core.event_store.event_store import EventStore
 from core.state_engine import StateEngine
@@ -29,7 +30,7 @@ def create_app(store_path=None, market=None, generator=None):
     registry = AlphaRegistry()
     registry.register(make_validated_passport())
     quant = QuantEngine(store, registry=registry)
-    market = market or MarketDataService()
+    market = market or market_service_from_env()
     generator = generator or ConfluenceSignalGenerator()
 
     app = FastAPI(

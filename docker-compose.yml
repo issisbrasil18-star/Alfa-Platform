@@ -17,6 +17,24 @@ services:
       retries: 3
       start_period: 10s
 
+  # Gate 1: ciclos paper contínuos — os 90 dias de track record correm aqui
+  cycler:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    command: >
+      python3 scripts/paper_cycler.py
+      --api http://api:8000 --interval 300
+      --out /data/track_record.jsonl
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      MARKET_DATA_SOURCE: ${MARKET_DATA_SOURCE:-binance}
+    volumes:
+      - cycler_data:/data
+    restart: unless-stopped
+
   dashboard:
     build:
       context: .
@@ -52,3 +70,4 @@ services:
 volumes:
   alfa_events:
   qsx_events:
+  cycler_data:

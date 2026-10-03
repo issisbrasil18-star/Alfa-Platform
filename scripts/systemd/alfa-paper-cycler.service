@@ -1,0 +1,25 @@
+# Exemplo systemd para o cycler em máquina host (sem Docker).
+# Instalação:
+#   sudo cp scripts/systemd/alfa-paper-cycler.service /etc/systemd/system/
+#   # ajuste o caminho do WorkingDirectory para o clone do repo
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now alfa-paper-cycler.service
+# Logs e track record:
+#   journalctl -u alfa-paper-cycler -f
+#   tail -f /opt/Alfa-Platform/track_record.jsonl
+
+[Unit]
+Description=Alfa-Platform paper cycler (Gate 1 - track record 90 dias)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/Alfa-Platform
+Environment=MARKET_DATA_SOURCE=coinbase
+ExecStart=/usr/bin/python3 scripts/paper_cycler.py --api http://127.0.0.1:8000 --interval 300 --out /opt/Alfa-Platform/track_record.jsonl
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

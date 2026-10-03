@@ -9,12 +9,12 @@ Aplicação consolidada do ecossistema de trading — **PAPER_ONLY / RESEARCH**.
 | Componente | Caminho | Testes |
 |---|---|---|
 | QSX-AOS Core (soberano: risco, execução paper + live hard-gated, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 124 |
-| Serviço de dados de mercado (klines públicos Binance, só candle fechado, cache 60s, fail-closed) | `backend/services/market/` | 16 (junto com sinais) |
+| Serviço de dados de mercado (klines públicos Binance **ou Coinbase**, só candle fechado, cache 60s, fail-closed; `MARKET_DATA_SOURCE` — no BR use coinbase) | `backend/services/market/` | 20 (junto com sinais) |
 | Gerador de sinal por confluência (EMA21 + RSI14 + regime ADX) **com saídas: stop 2% > realize 4% > quebra de tendência; venda fecha posição inteira** | `backend/services/signals/` | idem |
 | API backend versionada `/v1` (health, paper/run com round-trips buy → exit → re-entry, state, events, audit) | `backend/api/` | 9 |
 | Dashboard web (pipeline, posições, eventos, auditoria, disparo de ciclo paper) | `frontend/dashboard/` | 4 |
 | Dashboards legados Zeus / Alfa Ômega (não integrados ao pipeline) | `modules/zeus/`, `modules/alfa-omega/` | — |
-| Docker (api + dashboard, bind 127.0.0.1) e quickstart local | `docker/`, `run-local.sh` | build não validado neste ambiente |
+| Docker (api + dashboard + **cycler 24/7**, bind 127.0.0.1) e quickstart local | `docker/`, `docker-compose.yml`, `run-local.sh` | build não validado neste ambiente |
 
 ## Como rodar
 
