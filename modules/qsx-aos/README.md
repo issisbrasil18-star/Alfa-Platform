@@ -7,8 +7,8 @@ alpha governance, portfolio, risco, governança, execução e auditoria.
 Toda decisão de trading do ecossistema passa por este projeto — nenhuma
 interface executa direto na exchange.
 
-> Dashboard de interface: [Agente-Zeus](https://github.com/issisbrasil18-star/Agente-Zeus)
-> (semente da camada ZeusTrade / Alfa Ômega Control, Projeto 2).
+> Interface do pipeline paper: `frontend/dashboard/` (neste repo, semente
+> da camada ZeusTrade / Alfa Ômega Control, Projeto 2).
 
 ## Estrutura
 
@@ -98,6 +98,25 @@ Nunca por imports internos, e nunca executa direto na exchange.
 - [x] **RC 1.7 — Strategy Observability** (gate STRATEGY-01: TEST → FAILURE TEST
       → INTEGRITY TEST → PASS; gate report em docs/releases/): StrategyMonitor +
       HealthMonitor + EventStore, idempotência determinística, API read-only
+- [x] **App consolidado paper ponta a ponta** (repo Alfa-Platform):
+      FastAPI `/v1` + serviços de mercado/sinais + dashboard; autoridade
+      permanece neste core (adapters de delegação no backend)
+- [x] **Execução live hard-gated (DESATIVADA)** — Gates 2/3/4/9:
+      `execution/live/connector.py` (Binance Spot HMAC-SHA256, idempotência
+      por client_order_id, testnet por padrão, fail-closed);
+      `execution/live/gateway.py` (ativação tripla: env flag +
+      live_activation.json humano + chaves de vault; kill switch; hard
+      limits; reconciliação com halt automático em divergência);
+      `execution/live/kill_switch.py` (arquivo ilegível = halted, eventos
+      auditáveis); `risk/live_limits.py` (notional por ordem/global/posição,
+      stop diário, rate, **risco em BRL com cotação obrigatória/fresca/
+      positiva, senão veto**); CLIs `scripts/activate_live.py` (rascunho
+      auditável), `scripts/kill_switch.py`, `scripts/paper_cycler.py`,
+      `scripts/testnet_check.py`
+- [x] **Track record de paper (Gate 1)** — `observability/track_record.py`:
+      relatório honesto do EventStore; marca PENDENTE métricas que os dados
+      ainda não sustentam (90 dias de operação, round-trips — o alpha
+      tribot.confluence.v1 é buy-only, lógica de saída pendente)
 - [ ] **Fase 1** — fusão controlada do QSX v5.1 MARKET RC 1.6 com os
       componentes ainda superiores dos RC 0.1 / 1.0 / 1.4
 - [ ] **Fase 2** — implementação dos contratos nos componentes
@@ -107,6 +126,23 @@ Nunca por imports internos, e nunca executa direto na exchange.
 
 Correções obrigatórias na fusão: RiskSnapshot real (medido, não placeholder),
 lineage Alpha/Signal/Order ponta a ponta, decisão única do swarm.
+
+## Execução live — defesa em profundidade (hard-gated)
+
+O modo live **existe no código e permanece desativado**. Nenhuma ordem real
+pode ser enviada sem, em ordem: (1) `ALFA_LIVE_ENABLED=1` no ambiente,
+(2) `live_activation.json` escrito e revisado por humano, (3) chaves vindas
+de vault/ambiente, (4) kill switch limpo, (5) hard limits de risco no core
+(convertidos para BRL se `ALFA_RISK_CURRENCY=BRL`), (6) reconciliação com
+halt automático em divergência. Falha em qualquer camada = nenhuma ordem.
+
+**Alerta (02/10/2026):** `testnet.binance.vision` e `api.binance.com`
+respondem HTTP 451 (bloqueio geográfico) a partir do Brasil. Valide na
+máquina de operação (`scripts/testnet_check.py`) ou substitua o módulo de
+transporte por corretora acessível; o design do gateway é independente de
+corretora.
+
+Status por gate e critérios de aprovação: [`docs/LIVE_READINESS.md`](../../docs/LIVE_READINESS.md).
 
 ## Como rodar (RC 1.7 — telemetria)
 

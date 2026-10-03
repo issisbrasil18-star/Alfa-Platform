@@ -8,7 +8,7 @@ Aplicação consolidada do ecossistema de trading — **PAPER_ONLY / RESEARCH**.
 
 | Componente | Caminho | Testes |
 |---|---|---|
-| QSX-AOS Core (soberano: risco, execução paper, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 83 |
+| QSX-AOS Core (soberano: risco, execução paper + live hard-gated, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 121 |
 | Serviço de dados de mercado (klines públicos Binance, só candle fechado, cache 60s, fail-closed) | `backend/services/market/` | 9 (junto com sinais) |
 | Gerador de sinal por confluência (EMA21 + RSI14 + regime ADX, determinístico) | `backend/services/signals/` | idem |
 | API backend versionada `/v1` (health, paper/run idempotente, state, events, audit) | `backend/api/` | 7 |
@@ -50,7 +50,7 @@ Toda autoridade vive em `modules/qsx-aos`. Os adapters em `backend/{risk,governa
 ## Testes
 
 ```bash
-cd modules/qsx-aos && python3 -m pytest -q tests        # 83
+cd modules/qsx-aos && python3 -m pytest -q tests        # 121
 python3 -m pytest backend/services/tests -q              # 9
 python3 -m pytest backend/api/tests -q                   # 7
 python3 -m pytest frontend/dashboard/tests -q            # 4
@@ -73,6 +73,7 @@ Código de execução live agora EXISTE no core, mas continua **desativado e nã
 - `scripts/activate_live.py` — ativação humana explícita e auditável (rascunho revisável)
 - `scripts/kill_switch.py` — CLI de emergência (status/engage/release)
 - `scripts/paper_cycler.py` — roda ciclos paper em intervalo fixo construindo o track record (os 90 dias do Gate 1 começam quando você o deixa rodando)
+- `scripts/testnet_check.py` — verifica ping, drift de relógio e (opcional) assinatura contra a testnet da Binance
 - `modules/qsx-aos/observability/track_record.py` — relatório honesto do track record (marca PENDENTE o que os dados ainda não sustentam)
 
 Fluxo recomendado para chegar lá, em ordem: 1) rodar `paper_cycler.py` por 90 dias com métricas completas (requer lógica de saída/vendas no alpha, hoje buy-only); 2) validar o conector no TESTNET da Binance com chaves de testnet; 3) exercitar o kill switch; 4) revisar limites; 5) só então ativar com micro-capital. Detalhes e status por gate em `docs/LIVE_READINESS.md`.
