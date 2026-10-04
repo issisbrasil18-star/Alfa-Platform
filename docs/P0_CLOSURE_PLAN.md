@@ -1,0 +1,208 @@
+# Plano de Fechamento P0 — Alfa-Platform
+
+> **Como este plano nasceu:** auditoria arquitetural externa (04/10/2026) com acesso
+> bloqueado ao repo (404). Este documento corrige a auditoria contra o código real:
+> itens que a auditoria marcou como faltantes e JÁ EXISTEM com teste ficam como
+> **VERIFICADO** (falta só gerar evidência formal); o que falta de verdade fica como
+> **IMPLEMENTAR**. Nenhuma numeração nova de gates — vale a matriz dos 10 gates do
+> `docs/LIVE_READINESS.md`.
+
+Princípio inalterado: **IA sugere. Risk Governor autoriza. Executor executa.**
+Nenhuma tela, IA ou estratégia fala com a exchange. `ALFA_LIVE_ENABLED` segue
+fail-closed até o fechamento de todos os P0.
+
+---
+
+## Estado real vs. auditoria (correções)
+
+| Item da auditoria | Estado real (verificado em código + testes) |
+|---|---|
+| "Reconciliação 🔴" | **EXISTS** — `gateway.reconcile()` compara ordem local vs exchange, mismatch → halt automático, órfã rejeitada (`test_gateway.py::test_reconcile_ok_and_mismatch_halts`, `...rejects_orphan_exchange_order`) |
+| "Kill switch 🟡 precisa exercício" | **EXISTS** — `kill_switch.py` auditável (arquivo ilegível = halted), CLI `scripts/kill_switch.py`, fail-closed testado. Falta só o exercício operacional documentado |
+| "Idempotência 🟢" | **EXISTS** — EventStore SQLite WAL+FULL com cadeia hash, `correlation_id`, `client_order_id`, replay seguro (`test_event_store.py`) |
+| "Fronteira BRL 🔴/🟡" | **EXISTS** — `risk/live_limits.py`: sem cotação fresca = veto (`BRL` fail-closed, testado) |
+| "Exit Engine 🟡" | **PARCIAL** — `build_exit` determinístico (stop 2% > take 4% > tendência) com `exit_reason` auditável e venda fechando posição inteira. Faltam estados formais e reasons extras (MANUAL_EXIT, KILL_SWITCH, BROKER_REJECT, MAX_HOLDING_TIME) |
+| "OKX precisa integração" | **EXISTS (04/10/2026, commit `ad8d9528`)** — `execution/live/okx.py` adapter com a MESMA interface do Binance, DEMO padrão, `ALFA_EXCHANGE` no gateway, testnet_check OKX verificado ao vivo do BR |
+| "G0 não existe" | **FALTA DE VERDADE** — os blocos existem isolados; a suíte de integração G0 ponta a ponta não existe |
+| "ExecutionAuthorization" | **FALTA DE VERDADE** — hoje o gateway valida limites inline no `submit`; não existe objeto de autorização assinado, expirável e ligado a signal_id/risk_decision_id |
+| "PostgreSQL" | **DECISÃO**, não implementação cega — ver P0-08 |
+
+---
+
+## Itens P0
+
+Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPLEMENTAR · 👤 OWNER (ato humano)
+
+### P0-01 · ExecutionAuthorization (assinada, expirável, vinculada) — 🔴
+
+| Campo | Valor |
+|---|---|
+| Item | Objeto assinado (HMAC) vinculando `correlation_id`, `signal_id`, `risk_decision_id`, símbolo, lado, quantidade, limite de preço, `expires_at`, modo (PAPER/DEMO/LIVE), versão do sistema e hash da decisão. O executor SÓ executa com autorização válida — chamada direta sem ela = `EXECUTION_AUTH_REQUIRED`. Expirada/adulterada/modo errado = rejeitada e auditada. |
+| Arquivo | `modules/qsx-aos/execution/live/authorization.py` (novo) + `gateway.py` (valida antes de despachar) |
+| Interface | `ExecutionAuthorization.issue(...) -> token`, `ExecutionAuthorization.verify(token) -> decision \| raise` |
+| Teste | `tests/test_authorization.py`: expirada→rejeita; tamper→rejeita; qty divergente→rejeita; modo LIVE com gate 9 inativo→rejeita |
+| Evidência | JSON de execução do teste + evento `auth_verified` no EventStore |
+| PASS | Executor levanta `EXECUTION_AUTH_REQUIRED` para QUALQUER ordem sem token válido; 100% dos testes verdes |
+| Gate | G3 (isola execução) + G9 |
+
+### P0-02 · Suíte G0 — integração ponta a ponta — 🔴
+
+| Campo | Valor |
+|---|---|
+| Item | Testes de integração do caminho completo (API → signals → risk → execution → position → exit → P&L → audit → track record) com a matriz da auditoria: T1 `DIRECT_EXECUTION_FORBIDDEN` (nenhuma rota que pule o governor), T2 candle aberto→rejeita, T3 `EXIT_PLAN_REQUIRED`, T4 mesmo correlation_id = 1 signal/1 ordem/1 posição, T5 >R$250 ordem e >R$1.000 global bloqueados, T6 `BRL_FX_QUOTE_REQUIRED`/`STALE`, T7 `KILL_SWITCH_ACTIVE` bloqueia, T8 exchange fora → fail-closed + halt. |
+| Arquivo | `modules/qsx-aos/tests/g0/` (novo) — consome API real com EventStore e simulador |
+| Interface | `pytest tests/g0/ -q` verde |
+| Teste | A própria suíte é o teste |
+| Evidência | Saída do run armazenada em `docs/gates/evidence/g0.json` |
+| PASS | Os 8 testes verdes em um único run; nenhum teste marcado skip |
+| Gate | Todos (é a prova de integração) |
+
+### P0-03 · Exit Engine — máquina de estados formal — 🟡
+
+| Campo | Valor |
+|---|---|
+| Item | Estados `SIGNAL → ENTRY_PENDING → OPEN → EXIT_TRIGGERED → EXIT_PENDING → CLOSED → PNL_FINAL` com reasons: `STOP_LOSS`, `TAKE_PROFIT`, `INVALIDATION` (tendência), `MAX_HOLDING_TIME`, `MANUAL_EXIT`, `KILL_SWITCH`, `RISK_REDUCTION`, `BROKER_REJECT`. Base determinística já existe (`build_exit`); formalizar transições e reasons. |
+| Arquivo | `backend/services/signals/confluence.py` (reasons) + `modules/qsx-aos/core/...` state engine (transições) |
+| Interface | Evento de saída carrega `exit_state` + `exit_reason` do enum |
+| Teste | Extensão de `test_signals` + `test_state_engine`: toda transição inválida rejeitada |
+| Evidência | Round-trip completo no JSONL do cycler com estado final `CLOSED` |
+| PASS | Nenhuma posição sem caminho a `CLOSED`; reasons fora do enum impossíveis |
+| Gate | G1 (round-trips auditáveis) |
+
+### P0-04 · Idempotência comprovada — ✅ (falta evidência formal)
+
+| Campo | Valor |
+|---|---|
+| Item | Já implementado: cadeia hash, `correlation_id`, replay seguro, `client_order_id` → reenvio não duplica. |
+| Arquivo | `core/event_store/event_store.py`, `gateway.py` |
+| Teste | `test_event_store.py`, `test_gateway.py::test_place_happy_path_and_idempotent_resubmit` |
+| Evidência | Run de replay (mesma vela reprocessada) com contagem de ordens inalterada → `docs/gates/evidence/idempotency.json` |
+| PASS | Replay N vezes → exatamente 1 ordem, 1 posição |
+| Gate | G4 |
+
+### P0-05 · Kill switch comprovado — ✅ código, 👤 exercício
+
+| Campo | Valor |
+|---|---|
+| Item | Código e CLI prontos e testados. Falta o exercício operacional documentado: engajar durante ciclo ativo, verificar zero ordens novas, cancelar abertas, registrar no EventStore, liberar. |
+| Arquivo | `execution/live/kill_switch.py`, `scripts/kill_switch.py` |
+| Teste | `test_kill_switch.py` |
+| Evidência | Log do exercício com data/hora e assinatura do operador → `docs/gates/evidence/kill_switch_drill.md` |
+| PASS | Drill executado com cancelamento < 1s e zero ordens pós-halt |
+| Gate | G4 (nosso LIVE_READINESS) |
+
+### P0-06 · Reconciliação contínua — 🟡
+
+| Campo | Valor |
+|---|---|
+| Item | Comparação local vs exchange existe (ordem a ordem, com halt em mismatch). Falta: loop contínuo na operação live + reconciliação no startup (após restart) cobrindo saldo, posição, ordens abertas, fees. |
+| Arquivo | `gateway.py` (existe) + `scripts/reconcile_loop.py` (novo) |
+| Interface | `reconcile(symbol, client_order_id)` (existe) + `reconcile_all()` no startup |
+| Teste | Extensão `test_gateway.py`: startup com ordem remota órfã → halt antes de qualquer nova ordem |
+| Evidência | Relatório de reconciliação de um dia de demo no OKX |
+| PASS | Mismatch → zero novas entradas, alerta emitido, halt registrado |
+| Gate | G2/G8 (nosso: Gate 2) |
+
+### P0-07 · Observabilidade operacional — 🔴
+
+| Campo | Valor |
+|---|---|
+| Item | Painel de operação (não dashboard bonito): modo, health, uptime, kill switch, status de gates, fonte/latência/frescura do mercado, exposição por ordem e global, ordens submetidas/preenchidas/rejeitadas, posições, reconciliação, ALERTAS. |
+| Arquivo | `modules/qsx-aos/observability/ops_status.py` (novo) + endpoint `/v1/ops` na API + seção no dashboard |
+| Interface | `ops_status.snapshot() -> dict` determinístico |
+| Teste | `test_ops_status.py`: cada campo presente; kill engajado aparece como ALERTA |
+| Evidência | Snapshot de um ciclo real de cycler |
+| PASS | Nenhum alerta silencioso: todo evento crítico aparece no snapshot |
+| Gate | G10 (operação) |
+
+### P0-08 · Banco de produção — PostgreSQL — 🔴 decisão condicional
+
+| Campo | Valor |
+|---|---|
+| Item | Para 1 ativo, 1 worker, capital baixo: SQLite WAL + synchronous FULL (atual) é defensável e auditado em cadeia. PostgreSQL vira obrigatório com múltiplos workers, concorrência de escrita ou multi-estratégia. **Não migrar por moda antes do track record; migrar antes da conta real multi-worker.** |
+| Arquivo | `core/event_store/` (interface preservada; backend trocável) |
+| Teste | Suíte de testes do EventStore rodando contra os dois backends |
+| PASS | Mesmos testes verdes nos dois backends + plano de migração documentado |
+| Gate | G10 |
+
+### P0-09 · OKX demo validado — ✅ código, 👤 chaves
+
+| Campo | Valor |
+|---|---|
+| Item | Conector implementado e testado (9 testes); testnet_check OKX verde ao vivo do BR (ping 200, drift ~54ms). Falta: owner cria conta demo OKX + chaves e roda `--account`. |
+| Arquivo | `execution/live/okx.py`, `scripts/testnet_check.py` |
+| Evidência | Saída do `testnet_check.py --exchange okx --account` com saldo demo listado |
+| PASS | Assinatura validada + ordem demo mínima executada e reconciliada |
+| Gate | Gate 2 |
+
+### P0-10 · Auditoria completa — 🟡
+
+| Campo | Valor |
+|---|---|
+| Item | Cadeia hash do EventStore + `chain_ok` na API existem. Falta: verificação de auditoria como ROTINA (não só endpoint) e exportação assinada periódica. |
+| Arquivo | `modules/qsx-aos/observability/audit_check.py` (novo, empacota o que existe) |
+| PASS | Falha de cadeia detectada em < 1 ciclo e alertada |
+| Gate | G9 |
+
+### P0-11 · Recuperação após restart — 🟡
+
+| Campo | Valor |
+|---|---|
+| Item | Core tem recovery/snapshots/checkpoints do EventStore e State Engine (testados). Falta o DRILL: matar o processo live no meio de um ciclo, reiniciar, provar reconstrução do estado pendente sem ordem duplicada. |
+| Evidência | Log do drill → `docs/gates/evidence/restart_drill.md` |
+| PASS | Restart → estado reconstruído, zero duplicação, zero ordem órfã |
+| Gate | Gate 2 |
+
+### P0-12 · Gates com evidência objetiva — 🔴
+
+| Campo | Valor |
+|---|---|
+| Item | Nenhum gate é marcado PASS à mão. Cada gate ganha um gerador de evidência que inspeciona o sistema e emite `docs/gates/evidence/<gate>.json` com veredito calculado. |
+| Arquivo | `scripts/gate_evidence.py` (novo) |
+| PASS | `gate_evidence.py --all` emite veredito por gate; PASS somente com evidência |
+| Gate | Todos |
+
+### P0-13 · Track record 90 dias — 🟡 (ferramenta pronta, relógio parado)
+
+| Campo | Valor |
+|---|---|
+| Item | `paper_cycler` + `track_record.py` prontos e honestos (`gate1_passed: false` até 90 dias, Sharpe ≥ 1,5, Sortino ≥ 2,0, DD < 10%, zero corrupção). O relógio só corre com o cycler ligado na máquina do owner. |
+| Ação owner | `MARKET_DATA_SOURCE=coinbase docker compose up -d api dashboard cycler` |
+| PASS | `track_record.py` reporta `gate1_passed: true` com dados reais |
+| Gate | Gate 1 |
+
+### P0-14 · Credenciais protegidas — 🟡
+
+| Campo | Valor |
+|---|---|
+| Item | Hoje: só env/vault de ambiente, `.env` no `.gitignore`, `.env.example` sem chaves — correto para paper/demo. Para conta real: secret manager da infra ( nunca `.env` versionado), rotação documentada. |
+| PASS | Nenhuma chave em arquivo versionado (scan) + vault definido no host de operação |
+| Gate | Gate 5 |
+
+### P0-15 · Ativação humana final — ✅ (mudança nenhuma)
+
+| Campo | Valor |
+|---|---|
+| Item | Triplo já exigido: `ALFA_LIVE_ENABLED=1` + `live_activation.json` assinado pelo humano + chaves no vault. `scripts/activate_live.py` escreve rascunho auditável. Só executa na conta real com todos os gates com evidência PASS. |
+| Gate | Gate 9 |
+
+---
+
+## Ordem de execução (dependências)
+
+1. **P0-01** Authorization → desbloqueia o desenho correto dos próximos
+2. **P0-02** Suíte G0 (usa P0-01) → prova os T1–T8 da auditoria
+3. **P0-03** Exit Engine formal → alimenta o G0/T3 e o track record
+4. **P0-06** Reconciliação contínua + **P0-11** drill de restart → juntos no Gateway 2
+5. **P0-07** Observabilidade + **P0-10** auditoria rotina → visibilidade dos gates
+6. **P0-12** Gerador de evidência de gates → materializa os vereditos
+7. Em paralelo desde já: **P0-13** cycler (owner) e **P0-09** chaves demo OKX (owner)
+8. **P0-08** PostgreSQL: decisão no momento em que houver mais de 1 worker
+9. **P0-05** drill kill switch + **P0-14** vault → imediatamente antes da conta real
+10. **P0-15** ativação humana — o último ato, com todos os `gate_evidence.json` = PASS
+
+## Critério de saída do P0
+
+> Todos os `docs/gates/evidence/*.json` = PASS, suíte G0 verde em um único run,
+> 90 dias de track record aprovados, drill de kill switch e de restart documentados,
+> chaves de demo validadas no OKX. Aí, e só aí, o `activate_live.py` é assinado.
