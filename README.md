@@ -83,7 +83,7 @@ python3 -m pytest frontend/dashboard/tests -q            # 4
 
 Código de execução live agora EXISTE no core, mas continua **desativado e não aprovado**:
 
-- `modules/qsx-aos/execution/live/` — conector Binance Spot (HMAC, testnet primeiro), gateway com defesa em profundidade (ativação tripla, kill switch, hard limits, idempotência, reconciliação com halt automático) e kill switch auditável
+- `modules/qsx-aos/execution/live/` — conectores Binance Spot (HMAC, testnet primeiro) e **OKX v5 (HMAC+passphrase, ambiente DEMO — acessível do Brasil, `x-simulated-trading: 1`)** com a mesma interface; `ALFA_EXCHANGE` seleciona (default binance; inválido = fail-closed). Gateway com defesa em profundidade (ativação tripla, kill switch, hard limits, idempotência, reconciliação com halt automático) e kill switch auditável
 - `modules/qsx-aos/risk/live_limits.py` — hard limits live (notional por ordem/global/posição, stop diário, rate), fail-closed, aplicados no core
 - `scripts/activate_live.py` — ativação humana explícita e auditável (rascunho revisável)
 - `scripts/kill_switch.py` — CLI de emergência (status/engage/release)

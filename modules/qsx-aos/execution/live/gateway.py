@@ -19,6 +19,7 @@ import os
 from datetime import datetime, timezone
 
 from execution.live.connector import BinanceSpotConnector, ConnectorError
+from execution.live.okx import OkxSpotConnector
 from execution.live.kill_switch import KillSwitch
 from risk.live_limits import LiveRiskLimits, RiskLimitVeto
 
@@ -27,6 +28,8 @@ ACTIVATION_CONFIRM = "I ACCEPT LIVE TRADING RISK"
 ENV_LIVE_FLAG = "ALFA_LIVE_ENABLED"
 ENV_API_KEY = "ALFA_LIVE_API_KEY"
 ENV_API_SECRET = "ALFA_LIVE_API_SECRET"
+ENV_EXCHANGE = "ALFA_EXCHANGE"                  # "binance" (padrão) ou "okx"
+ENV_OKX_PASSPHRASE = "ALFA_OKX_PASSPHRASE"      # exigido quando ALFA_EXCHANGE=okx
 ENV_RISK_CURRENCY = "ALFA_RISK_CURRENCY"      # "USD" (padrão) ou "BRL"
 ENV_FX_BRL_PER_USDT = "ALFA_FX_BRL_PER_USDT"  # exigido se BRL (fail-closed)
 ENV_FX_MAX_AGE = "ALFA_FX_MAX_AGE_SECONDS"    # default 300
@@ -91,9 +94,22 @@ class LiveExecutionGateway:
         api_secret = env.get(ENV_API_SECRET)
         if not api_key or not api_secret:
             raise LiveNotActivated("credenciais ausentes no ambiente (vault)")
-        testnet = activation.exchange == "binance_spot_testnet"
-        connector = connector or BinanceSpotConnector(
-            api_key, api_secret, testnet=testnet)
+        exchange = str(env.get(ENV_EXCHANGE, "binance")).lower().strip()
+        if exchange == "binance":
+            testnet = activation.exchange == "binance_spot_testnet"
+            connector = connector or BinanceSpotConnector(
+                api_key, api_secret, testnet=testnet)
+        elif exchange == "okx":
+            # demo (x-simulated-trading) é o testnet do OKX; conta real
+            # exige activation.exchange == "okx_spot_live" explícito
+            demo = activation.exchange != "okx_spot_live"
+            connector = connector or OkxSpotConnector(
+                api_key, api_secret,
+                passphrase=env.get(ENV_OKX_PASSPHRASE, ""),
+                demo=demo)
+        else:
+            raise LiveNotActivated(
+                f"{ENV_EXCHANGE} inválido: {exchange!r} (use 'binance' ou 'okx')")
         kill_switch = kill_switch or KillSwitch(state_dir)
         currency = env.get(ENV_RISK_CURRENCY, "USD").upper()
         limits = risk_limits or LiveRiskLimits(

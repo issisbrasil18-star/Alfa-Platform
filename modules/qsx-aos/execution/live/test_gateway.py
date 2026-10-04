@@ -179,3 +179,25 @@ def test_brl_env_flow_vetoes_without_fx(tmp_path):
                          equity=10000.0, day_pnl=0.0, now_ms=1_000_000)
     assert res["outcome"] == "risk_veto"
     assert "fail-closed" in res["reason"]
+
+
+def test_exchange_selection_env_fail_closed(tmp_path):
+    """ALFA_EXCHANGE inválido nunca constrói gateway; okx exige passphrase."""
+    from execution.live.gateway import (LiveExecutionGateway,
+                                        LiveNotActivated)
+
+    activation_file(tmp_path)
+    store = EventStore(str(tmp_path / "e.db"))
+
+    # exchange inválido = fail-closed
+    with pytest.raises(LiveNotActivated) as ei:
+        LiveExecutionGateway.build(store, str(tmp_path),
+                                   env={**live_env(), "ALFA_EXCHANGE": "ftx"},
+                                   kill_switch=KillSwitch(str(tmp_path)))
+    assert "inválido" in str(ei.value)
+
+    # okx sem passphrase no ambiente = fail-closed
+    with pytest.raises(ConnectorError):
+        LiveExecutionGateway.build(store, str(tmp_path),
+                                   env={**live_env(), "ALFA_EXCHANGE": "okx"},
+                                   kill_switch=KillSwitch(str(tmp_path)))
