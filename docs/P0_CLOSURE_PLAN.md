@@ -188,6 +188,10 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 
 ---
 
+## Backlog pós-P0 (nível institucional)
+
+Roadmap de nível máximo recebido do owner (26/08/2026) mapeado contra o P0 em `docs/ROADMAP_P1_INSTITUCIONAL.md`: dados/lineage versionados, walk-forward/Monte Carlo/leakage no Research Engine, dossiê formal de promoção SHADOW→ACTIVE, laboratório de incidentes. Não entra antes do P0 fechar.
+
 ## Ordem de execução (dependências)
 
 1. **P0-01** Authorization → desbloqueia o desenho correto dos próximos
