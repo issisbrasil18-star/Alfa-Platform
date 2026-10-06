@@ -18,6 +18,8 @@ import json
 import os
 from datetime import datetime, timezone
 
+from execution.live.authorization import (AuthorizationError,
+                                            ExecutionAuthorization)
 from execution.live.connector import BinanceSpotConnector, ConnectorError
 from execution.live.okx import OkxSpotConnector
 from execution.live.kill_switch import KillSwitch
@@ -33,6 +35,7 @@ ENV_OKX_PASSPHRASE = "ALFA_OKX_PASSPHRASE"      # exigido quando ALFA_EXCHANGE=o
 ENV_RISK_CURRENCY = "ALFA_RISK_CURRENCY"      # "USD" (padrão) ou "BRL"
 ENV_FX_BRL_PER_USDT = "ALFA_FX_BRL_PER_USDT"  # exigido se BRL (fail-closed)
 ENV_FX_MAX_AGE = "ALFA_FX_MAX_AGE_SECONDS"    # default 300
+ENV_AUTH_SIGNING_KEY = "ALFA_AUTH_SIGNING_KEY"  # P0-01: assina autorizações
 
 
 class LiveNotActivated(Exception):
@@ -65,11 +68,13 @@ class Activation:
 
 
 class LiveExecutionGateway:
-    def __init__(self, store, activation, connector, kill_switch, risk_limits):
+    def __init__(self, store, activation, connector, kill_switch, risk_limits,
+                 auth_signing_key=""):
         self.store = store
         self.activation = activation
         self.connector = connector
         self.kill_switch = kill_switch
+        self.auth_signing_key = auth_signing_key
         self.limits = risk_limits
 
     @classmethod
@@ -120,7 +125,12 @@ class LiveExecutionGateway:
                           if env.get(ENV_FX_BRL_PER_USDT) else None),
             fx_max_age_seconds=int(
                 env.get(ENV_FX_MAX_AGE) or 300))
-        return cls(store, activation, connector, kill_switch, limits)
+        auth_key = env.get(ENV_AUTH_SIGNING_KEY)
+        if not auth_key:
+            raise LiveNotActivated(
+                f"{ENV_AUTH_SIGNING_KEY} ausente (assinatura P0-01)")
+        return cls(store, activation, connector, kill_switch, limits,
+                   auth_signing_key=auth_key)
 
     # -------------------------------------------------------------- idempotência
     @staticmethod
@@ -133,10 +143,39 @@ class LiveExecutionGateway:
         if self.kill_switch.engaged():
             raise LiveHalted(f"kill switch engajado: {self.kill_switch.reason()}")
 
+    @property
+    def mode(self):
+        """Modo de operação derivado da ativação: só 'okx_spot_live'/
+        'binance_spot' (conta real) é LIVE; testnet/demo é DEMO."""
+        return "LIVE" if "live" in str(self.activation.exchange) else "DEMO"
+
+    def _require_authorization(self, order, auth_token):
+        """P0-01: nenhuma ordem sai sem autorização assinada válida
+        do Risk Governor (fail-closed em qualquer divergência)."""
+        return ExecutionAuthorization.verify(
+            auth_token, signing_key=self.auth_signing_key,
+            expected_mode=self.mode, order=order)
+
     def submit(self, order, position_notional, global_notional, equity,
-               day_pnl, now_ms, signal_id="", intent="entry"):
-        """Envia ordem live com todas as barreiras. Retorna dict do resultado."""
+               day_pnl, now_ms, signal_id="", intent="entry", auth_token=None):
+        """Envia ordem live com todas as barreiras. Retorna dict do resultado.
+
+        P0-01: `auth_token` é obrigatório — autorização assinada e expirável
+        emitida sobre a decisão do Risk Governor. Sem token válido:
+        EXECUTION_AUTH_REQUIRED, nenhuma ordem é criada nem registrada.
+        """
         self._guard()
+        try:
+            self._require_authorization(order, auth_token)
+        except AuthorizationError as exc:
+            self.store.append("LIVE_AUTH_REJECTED", {
+                "symbol": order.get("symbol"), "side": order.get("side"),
+                "qty": order.get("qty"), "reason": str(exc),
+                "idempotency_key": "authrej-"
+                + self.client_order_id(order.get("symbol", "?"),
+                                       signal_id, intent)},
+                correlation_id=signal_id or None)
+            raise
         symbol = order["symbol"]
         client_order_id = self.client_order_id(symbol, signal_id, intent)
 

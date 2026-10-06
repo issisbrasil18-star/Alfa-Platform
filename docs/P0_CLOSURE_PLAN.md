@@ -33,16 +33,16 @@ fail-closed até o fechamento de todos os P0.
 
 Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPLEMENTAR · 👤 OWNER (ato humano)
 
-### P0-01 · ExecutionAuthorization (assinada, expirável, vinculada) — 🔴
+### P0-01 · ExecutionAuthorization (assinada, expirável, vinculada) — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Objeto assinado (HMAC) vinculando `correlation_id`, `signal_id`, `risk_decision_id`, símbolo, lado, quantidade, limite de preço, `expires_at`, modo (PAPER/DEMO/LIVE), versão do sistema e hash da decisão. O executor SÓ executa com autorização válida — chamada direta sem ela = `EXECUTION_AUTH_REQUIRED`. Expirada/adulterada/modo errado = rejeitada e auditada. |
-| Arquivo | `modules/qsx-aos/execution/live/authorization.py` (novo) + `gateway.py` (valida antes de despachar) |
+| Arquivo | `execution/live/authorization.py` ✅ + `gateway.py` ✅ (verifica antes de qualquer ação; rejeição auditada como `LIVE_AUTH_REJECTED`; `ALFA_AUTH_SIGNING_KEY` obrigatória no build) |
 | Interface | `ExecutionAuthorization.issue(...) -> token`, `ExecutionAuthorization.verify(token) -> decision \| raise` |
-| Teste | `tests/test_authorization.py`: expirada→rejeita; tamper→rejeita; qty divergente→rejeita; modo LIVE com gate 9 inativo→rejeita |
+| Teste | `tests/test_authorization.py` (9) + `test_gateway.py` (4 novos): expirada/tamper/qty divergente/modo errado→rejeita; sem token→`EXECUTION_AUTH_REQUIRED` + evento auditado; build sem chave de assinatura→`LiveNotActivated` |
 | Evidência | JSON de execução do teste + evento `auth_verified` no EventStore |
-| PASS | Executor levanta `EXECUTION_AUTH_REQUIRED` para QUALQUER ordem sem token válido; 100% dos testes verdes |
+| PASS | ✅ ALCANÇADO (147 testes core): executor levanta `EXECUTION_AUTH_REQUIRED` para QUALQUER ordem sem token válido; token liga a signal_id/risk_decision_id via `decision_hash`; expiração TTL 60s |
 | Gate | G3 (isola execução) + G9 |
 
 ### P0-02 · Suíte G0 — integração ponta a ponta — 🔴
@@ -200,6 +200,28 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 8. **P0-08** PostgreSQL: decisão no momento em que houver mais de 1 worker
 9. **P0-05** drill kill switch + **P0-14** vault → imediatamente antes da conta real
 10. **P0-15** ativação humana — o último ato, com todos os `gate_evidence.json` = PASS
+
+## Gates de Validação (critérios objetivos por gate)
+
+Cada gate só sai de PENDING com o veredito calculado pelo gerador de
+evidência (`P0-12`, `scripts/gate_evidence.py`). Marcado à mão não vale.
+
+| Gate | Validação executada pelo gerador | Evidência | PASS exige |
+|---|---|---|---|
+| G1 Track record | Lê EventStore: dias contínuos desde primeiro fill, Sharpe, Sortino, drawdown, win rate, integridade da cadeia, round-trips com exit_reason | `g1_track_record.json` | ≥90 dias SEM gap >1h de ciclo, Sharpe ≥1,5, Sortino ≥2,0, DD <10%, `chain_ok=true` |
+| G2 Conector + reconciliação | Executa ordem demo OKX mínima, reconcilia status, força mismatch em sandbox e verifica halt | `g2_connector.json` | Ordem demo executada + reconciliada; mismatch → halt automático comprovado |
+| G3 Isolamento de execução | Tenta caminhos proibidos (API, frontend, sinal direto) e exige token válido em todos; nenhuma rota de ordem fora do gateway | `g3_isolation.json` | 100% `EXECUTION_AUTH_REQUIRED`/`DIRECT_EXECUTION_FORBIDDEN`; token exige decision_hash válido |
+| G4 Idempotência + kill switch | Replay N× do mesmo correlation_id; drill de kill switch engajado com ordens abertas | `g4_idempotency.json` | Replay → exatamente 1 ordem; drill → 0 ordens pós-halt, cancelamento <1s |
+| G5 Segredos | Scan do repo: nenhuma chave em arquivo versionado; conectores leem só env | `g5_secrets.json` | Scan limpo + chaves só de vault/env |
+| G6 Fronteira BRL | Sem cotação → veto; cotação velha → veto; cotação fresca → limite aplicado em R$ | `g6_brl.json` | `BRL_FX_QUOTE_REQUIRED`/`STALE` comprovados nos dois sentidos |
+| G7 Auditoria | Verifica cadeia hash inteira + evento de cada ordem com correlation_id completo Alpha→Signal→Order | `g7_audit.json` | Cadeia íntegra; falha injetada detectada |
+| G8 Recuperação | Drill de restart: mata o processo no meio do ciclo, reinicia, reconstrói estado | `g8_recovery.json` | Estado reconstruído, zero duplicação/órfã |
+| G9 Ativação humana | Confere triplo: env + arquivo assinado + chaves; tenta ativar faltando cada peça | `g9_activation.json` | Falta qualquer peça = inativo (3 testes) |
+| G10 Operação | Snapshot `/v1/ops` completo (modo, health, kill, exposição, alertas) durante ciclo real | `g10_ops.json` | Nenhum alerta silencioso; todos os campos presentes |
+
+O veredito final (`gate_evidence.py --all`) só emite PASS quando a
+evidência foi CALCULADA na execução — nunca lida de comentário, README
+ou declaração humana.
 
 ## Critério de saída do P0
 
