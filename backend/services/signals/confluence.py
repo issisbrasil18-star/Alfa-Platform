@@ -90,7 +90,16 @@ class ConfluenceSignalGenerator:
 
         Requires at least 30 closed candles. Returns signal dict on buy trigger,
         else None (setting last_reason).
+
+        G0/T3: entrada SEM plano de saída determinístico é proibida —
+        um alpha sem stop/take configurado nunca emite sinal
+        (EXIT_PLAN_REQUIRED, fail-closed).
         """
+        if self.stop_loss_pct <= 0 or self.take_profit_pct <= 0:
+            self.last_reason = (
+                "EXIT_PLAN_REQUIRED: entrada exige plano de saída determinístico "
+                "(stop_loss_pct > 0 e take_profit_pct > 0)")
+            return None
         if not candles or len(candles) < 30:
             self.last_reason = (
                 f"Insufficient candles: got {len(candles) if candles else 0}, need >= 30"

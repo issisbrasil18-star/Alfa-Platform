@@ -45,16 +45,16 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 | PASS | ✅ ALCANÇADO (147 testes core): executor levanta `EXECUTION_AUTH_REQUIRED` para QUALQUER ordem sem token válido; token liga a signal_id/risk_decision_id via `decision_hash`; expiração TTL 60s |
 | Gate | G3 (isola execução) + G9 |
 
-### P0-02 · Suíte G0 — integração ponta a ponta — 🔴
+### P0-02 · Suíte G0 — integração ponta a ponta — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Testes de integração do caminho completo (API → signals → risk → execution → position → exit → P&L → audit → track record) com a matriz da auditoria: T1 `DIRECT_EXECUTION_FORBIDDEN` (nenhuma rota que pule o governor), T2 candle aberto→rejeita, T3 `EXIT_PLAN_REQUIRED`, T4 mesmo correlation_id = 1 signal/1 ordem/1 posição, T5 >R$250 ordem e >R$1.000 global bloqueados, T6 `BRL_FX_QUOTE_REQUIRED`/`STALE`, T7 `KILL_SWITCH_ACTIVE` bloqueia, T8 exchange fora → fail-closed + halt. |
-| Arquivo | `modules/qsx-aos/tests/g0/` (novo) — consome API real com EventStore e simulador |
+| Arquivo | `modules/qsx-aos/tests/g0/test_g0.py` ✅ — T1–T8 num único run determinístico (sem chaves de exchange); round-trip completo entrada→hold→saída→replay |
 | Interface | `pytest tests/g0/ -q` verde |
 | Teste | A própria suíte é o teste |
 | Evidência | Saída do run armazenada em `docs/gates/evidence/g0.json` |
-| PASS | Os 8 testes verdes em um único run; nenhum teste marcado skip |
+| PASS | ✅ ALCANÇADO (8/8 verdes; core total 155). `EXIT_PLAN_REQUIRED` agora é código real no gerador (entrada sem stop/take configurado nunca emite sinal) |
 | Gate | Todos (é a prova de integração) |
 
 ### P0-03 · Exit Engine — máquina de estados formal — 🟡
@@ -221,7 +221,8 @@ evidência (`P0-12`, `scripts/gate_evidence.py`). Marcado à mão não vale.
 
 O veredito final (`gate_evidence.py --all`) só emite PASS quando a
 evidência foi CALCULADA na execução — nunca lida de comentário, README
-ou declaração humana.
+ou declaração humana. Contrato completo do artefato (schema JSON,
+regras de regeneração e procedimento por gate): `docs/gates/README.md`.
 
 ## Critério de saída do P0
 
