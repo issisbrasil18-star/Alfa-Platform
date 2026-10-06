@@ -164,3 +164,47 @@ def test_exit_signal_id_is_deterministic():
     a = gen1.build_exit(candles, 0.5, 177.0)
     b = gen2.build_exit(candles, 0.5, 177.0)
     assert a["signal_id"] == b["signal_id"]
+
+
+# ----------------------------- P0-03: MAX_HOLDING_TIME + reason canônico
+def _uptrend():
+    """40 candles subindo: regime trending_up, tese intacta."""
+    return make_candles([100.0 + 1.5 * i for i in range(40)])
+
+
+def test_exit_max_holding_time():
+    gen = ConfluenceSignalGenerator(max_holding_time_ms=3600_000)
+    candles = _uptrend()
+    # tese intacta (sem stop/take/tendência), mas posição velha de 2h
+    sig = gen.build_exit(candles, 0.5, candles[-1]["close"] * 1.0,
+                        entry_ts_ms=1000.0, now_ts_ms=1000.0 + 2 * 3600_000)
+    assert sig is not None and sig["side"] == "sell"
+    assert sig["exit_reason_code"] == "MAX_HOLDING_TIME"
+    assert "max_holding" in sig["exit_reason"]
+    assert sig["exit_state"] == "EXIT_TRIGGERED"
+
+
+def test_exit_max_holding_disabled_by_none():
+    gen = ConfluenceSignalGenerator(max_holding_time_ms=None)
+    candles = _uptrend()
+    sig = gen.build_exit(candles, 0.5, candles[-1]["close"],
+                         entry_ts_ms=1000.0, now_ts_ms=1000.0 + 999 * 3600_000)
+    assert sig is None  # sem tese quebrada e sem limite: hold
+
+
+def test_exit_reason_code_canonical_enum():
+    gen = ConfluenceSignalGenerator()
+    candles = _uptrend()
+    last = candles[-1]["close"]
+    # stop_loss: preço 5% abaixo do vwap de entrada
+    sig = gen.build_exit(candles, 0.5, last * 1.05)
+    assert sig["exit_reason_code"] == "STOP_LOSS"
+    assert sig["exit_state"] == "EXIT_TRIGGERED"
+    # take_profit: preço 4% acima do vwap
+    sig = gen.build_exit(candles, 0.5, last * 0.96)
+    assert sig["exit_reason_code"] == "TAKE_PROFIT"
+    # invalidation: vwap neutro mas tendência quebrada (velas em queda)
+    falling = make_candles([200.0 - 2.0 * i for i in range(40)])
+    sig = gen.build_exit(falling, 0.5, falling[-1]["close"])
+    assert sig is not None
+    assert sig["exit_reason_code"] == "INVALIDATION"

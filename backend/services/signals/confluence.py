@@ -18,20 +18,27 @@ class ConfluenceSignalGenerator:
     """
 
     def __init__(self, symbol: str = "BTCUSDT", stop_loss_pct: float = 2.0,
-                 take_profit_pct: float = 4.0):
+                 take_profit_pct: float = 4.0,
+                 max_holding_time_ms: float | None = 6 * 3600 * 1000):
         self.symbol = str(symbol)
         self.stop_loss_pct = float(stop_loss_pct)
         self.take_profit_pct = float(take_profit_pct)
+        # P0-03: tempo máximo de posição (None desabilita; default 6h)
+        self.max_holding_time_ms = (
+            None if max_holding_time_ms is None else float(max_holding_time_ms))
         self.last_reason = None
 
     # ------------------------------------------------------------ exits
     def build_exit(self, candles: list, position_qty: float,
-                   entry_vwap: float | None) -> dict | None:
+                   entry_vwap: float | None,
+                   entry_ts_ms: float | None = None,
+                   now_ts_ms: float | None = None) -> dict | None:
         """Saída determinística quando há posição aberta.
 
-        Prioridade: stop-loss > take-profit > quebra de tendência.
-        Requer posição > 0 e VWAP de entrada conhecida; sem VWAP não há
-        stop/take (fail-closed: segura até a quebra de tendência).
+        Prioridade: stop-loss > take-profit > quebra de tendência >
+        tempo máximo de posição (P0-03). Requer posição > 0 e VWAP de
+        entrada conhecida; sem VWAP não há stop/take (fail-closed:
+        segura até a quebra de tendência ou MAX_HOLDING_TIME).
         """
         if position_qty is None or float(position_qty) <= 0:
             self.last_reason = "no open position"
@@ -63,6 +70,15 @@ class ConfluenceSignalGenerator:
             elif ema21 and last < ema21[-1]:
                 reason = f"trend_exit: close {last} < EMA21 {ema21[-1]}"
 
+        # P0-03: MAX_HOLDING_TIME — a tese não pode viver para sempre
+        if reason is None and self.max_holding_time_ms is not None:
+            age_ms = (float(now_ts_ms) - float(entry_ts_ms)
+                      if entry_ts_ms is not None and now_ts_ms is not None
+                      else None)
+            if age_ms is not None and age_ms >= self.max_holding_time_ms:
+                reason = (f"max_holding: position age {age_ms:.0f}ms "
+                          f">= {self.max_holding_time_ms:.0f}ms")
+
         if reason is None:
             self.last_reason = "hold: no exit rule triggered"
             return None
@@ -75,6 +91,8 @@ class ConfluenceSignalGenerator:
         ) + f"|exit|{reason}|{float(entry_vwap or 0):.8f}"
         signal_id = hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
 
+        from core.exit_engine import normalize_reason  # enum canônico P0-03
+
         return {
             "alpha_id": "tribot.confluence.v1",
             "signal_id": signal_id,
@@ -83,6 +101,8 @@ class ConfluenceSignalGenerator:
             "strength": 1.0,
             "qty": 0.0,
             "exit_reason": reason,
+            "exit_reason_code": normalize_reason(reason),  # enum fechado
+            "exit_state": "EXIT_TRIGGERED",  # P0-03
         }
 
     def build(self, candles: list) -> dict | None:

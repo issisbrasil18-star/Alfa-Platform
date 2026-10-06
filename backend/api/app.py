@@ -85,6 +85,43 @@ def create_app(store_path=None, market=None, generator=None):
                 cost -= q * pr
         return cost / qty if qty > 1e-12 else None
 
+    def _entry_info(symbol):
+        """(vwap, ts_ms) de entrada derivados dos PAPER_FILLs do
+        EventStore — determinístico, replayable."""
+        qty = cost = 0.0
+        ts_ms = None
+        for e in store.events:
+            if e["type"] != "PAPER_FILL":
+                continue
+            p = e["payload"] or {}
+            if p.get("instrument") != symbol or not p.get("qty"):
+                continue
+            q, pr = float(p["qty"]), float(p["price"])
+            if p.get("side") == "buy":
+                qty += q
+                cost += q * pr
+                ts_ms = e["ts"]
+            else:
+                qty -= q
+                cost -= q * pr
+        if qty <= 1e-12:
+            return None, None
+        from datetime import datetime
+        try:
+            ms = datetime.fromisoformat(ts_ms.replace("Z", "+00:00")).timestamp() * 1000
+        except Exception:
+            ms = None
+        return cost / qty, ms
+
+    def _exit_engine():
+        from core.exit_engine import ExitEngine
+        eng = ExitEngine()
+        # reconstrói o estado do ciclo a partir das posições projetadas
+        for sym, pos in engine_state.state["positions"].items():
+            if float(pos) > 1e-12:
+                eng.set_state(sym, "OPEN")
+        return eng
+
     @app.post("/v1/paper/run")
     def paper_run(symbol: str = "BTCUSDT", interval: str = "5m",
                   equity: float = 10000.0):
@@ -101,14 +138,20 @@ def create_app(store_path=None, market=None, generator=None):
         quant.positions = {k: float(v) for k, v in positions.items()}
 
         signal = None
+        entry_vwap, entry_ts_ms = (None, None)
         if position > 1e-12:
             # com posição aberta: só saída (round-trip limpo, sem piramidação)
-            vwap = _entry_vwap(symbol)
-            signal = generator.build_exit(candles, position, vwap)
+            entry_vwap, entry_ts_ms = _entry_info(symbol)
+            from datetime import datetime, timezone
+            now_ms = datetime.now(timezone.utc).timestamp() * 1000
+            signal = generator.build_exit(candles, position, entry_vwap,
+                                           entry_ts_ms=entry_ts_ms,
+                                           now_ts_ms=now_ms)
             if signal is None:
                 return {"outcome": "hold", "signal_generated": False,
                         "reason": generator.last_reason, "symbol": symbol,
-                        "position": position, "entry_vwap": vwap,
+                        "position": position, "entry_vwap": entry_vwap,
+                        "exit_state": "OPEN",
                         "candles": len(candles), **_paper_meta()}
         else:
             signal = generator.build(candles)
@@ -123,13 +166,56 @@ def create_app(store_path=None, market=None, generator=None):
             return {"outcome": "already_processed", "signal_generated": True,
                     "correlation_id": corr, **_paper_meta()}
 
+        # P0-03: transições válidas pela máquina de estados formal
+        from core.exit_engine import ExitEngineError
+        eng = _exit_engine()
+        is_exit = bool(signal.get("exit_reason"))
+        try:
+            if is_exit:
+                eng.transition(symbol, "EXIT_TRIGGERED",
+                                exit_reason=signal["exit_reason"])
+            else:
+                eng.transition(symbol, "ENTRY_PENDING")
+        except ExitEngineError as exc:
+            return JSONResponse(status_code=409,
+                                content={"detail": f"exit engine: {exc}"})
+
         result = quant.run(signal, candle, equity=equity)
         _project_state()
         if signal.get("exit_reason"):
             result = {**result, "exit_reason": signal["exit_reason"]}
+
+        # fecha o ciclo do round-trip quando a saída preencheu
+        round_trip = None
+        try:
+            if is_exit and result["outcome"] in ("filled", "partial"):
+                eng.transition(symbol, "EXIT_PENDING",
+                                exit_reason=signal["exit_reason"])
+                eng.transition(symbol, "CLOSED",
+                               exit_reason=signal["exit_reason"])
+                pnl = float(result["fill"]["price"]) - float(entry_vwap or 0)
+                eng.transition(symbol, "PNL_FINAL")
+                round_trip = {
+                    "exit_state": eng.state_of(symbol),   # PNL_FINAL
+                    "exit_reason_code": signal.get("exit_reason_code"),
+                    "entry_vwap": entry_vwap,
+                    "exit_price": result["fill"]["price"],
+                    "pnl_per_unit": round(pnl, 10),
+                }
+            elif not is_exit and result["outcome"] in ("filled", "partial"):
+                eng.transition(symbol, "OPEN")
+            elif is_exit:
+                eng.broker_rejected(symbol)   # saída não preencheu -> OPEN
+        except ExitEngineError:
+            round_trip = None  # estado já registradado em run anterior
+
         return {"outcome": result["outcome"], "signal_generated": True,
                 "correlation_id": result["correlation_id"],
                 "exit_reason": result.get("exit_reason"),
+                "exit_reason_code": signal.get("exit_reason_code"),
+                "exit_state": round_trip["exit_state"] if round_trip
+                              else eng.state_of(symbol),
+                "round_trip": round_trip,
                 "fill": result.get("fill"),
                 "remaining_qty": result.get("remaining_qty"),
                 "events": [e["type"] for e in result["events"]],

@@ -57,16 +57,16 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 | PASS | ✅ ALCANÇADO (8/8 verdes; core total 155). `EXIT_PLAN_REQUIRED` agora é código real no gerador (entrada sem stop/take configurado nunca emite sinal) |
 | Gate | Todos (é a prova de integração) |
 
-### P0-03 · Exit Engine — máquina de estados formal — 🟡
+### P0-03 · Exit Engine — máquina de estados formal — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Estados `SIGNAL → ENTRY_PENDING → OPEN → EXIT_TRIGGERED → EXIT_PENDING → CLOSED → PNL_FINAL` com reasons: `STOP_LOSS`, `TAKE_PROFIT`, `INVALIDATION` (tendência), `MAX_HOLDING_TIME`, `MANUAL_EXIT`, `KILL_SWITCH`, `RISK_REDUCTION`, `BROKER_REJECT`. Base determinística já existe (`build_exit`); formalizar transições e reasons. |
-| Arquivo | `backend/services/signals/confluence.py` (reasons) + `modules/qsx-aos/core/...` state engine (transições) |
+| Arquivo | `modules/qsx-aos/core/exit_engine.py` (estados/transições/reasons) ✅ + `confluence.py` (MAX_HOLDING_TIME, reason canônico) + `backend/api/app.py` (transições no ciclo, round_trip até PNL_FINAL) |
 | Interface | Evento de saída carrega `exit_state` + `exit_reason` do enum |
 | Teste | Extensão de `test_signals` + `test_state_engine`: toda transição inválida rejeitada |
-| Evidência | Round-trip completo no JSONL do cycler com estado final `CLOSED` |
-| PASS | Nenhuma posição sem caminho a `CLOSED`; reasons fora do enum impossíveis |
+| Evidência | ✅ round-trip completo testado: entrada → hold → saída → `round_trip.exit_state == PNL_FINAL` com `pnl_per_unit` determinístico (backend/api/tests) |
+| PASS | ✅ ALCANÇADO: enum fechado (8 reasons), toda transição inválida rejeitada (12 testes core), reason fora do enum = fail-closed, BROKER_REJECT devolve o ciclo a OPEN para reavaliação |
 | Gate | G1 (round-trips auditáveis) |
 
 ### P0-04 · Idempotência comprovada — ✅ (falta evidência formal)

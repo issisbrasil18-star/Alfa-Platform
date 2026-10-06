@@ -157,3 +157,45 @@ def test_exit_then_reentry_cycle(tmp_path):
     assert rebuy["outcome"] in ("filled", "partial", "no_signal")
     if rebuy.get("fill"):
         assert rebuy["fill"]["side"] == "buy"
+
+
+# ------------------------- P0-03: round-trip com ExitEngine formal
+def test_round_trip_reaches_pnl_final(tmp_path):
+    mk = FakeMarket(trending_candles())
+    app = create_app(store_path=str(tmp_path / "e.db"), market=mk)
+    c = TestClient(app)
+
+    buy = c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
+    assert buy["outcome"] in ("filled", "partial")
+    assert buy["exit_state"] == "OPEN"
+
+    # tese intacta: hold, estado segue OPEN
+    hold = c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
+    assert hold["outcome"] == "hold" and hold["exit_state"] == "OPEN"
+
+    # queda -> saída fecha o round-trip inteiro até PNL_FINAL
+    mk.candles = falling_candles()
+    sell = c.post("/v1/paper/run", json={"symbol": "BTCUSDT"}).json()
+    assert sell["outcome"] in ("filled", "partial")
+    # prioridade determinística: stop 2% > take 4% > tendência — com
+    # queda abrupta o STOP_LOSS dispara primeiro; sempre um enum canônico
+    from core.exit_engine import EXIT_REASONS
+    assert sell["exit_reason_code"] in EXIT_REASONS
+    assert sell["exit_reason_code"] in ("STOP_LOSS", "INVALIDATION")
+    assert sell["round_trip"]["exit_state"] == "PNL_FINAL"
+    assert sell["round_trip"]["exit_price"] > 0
+    # entrada e saída conhecidas: pnl por unidade é determinístico
+    assert sell["round_trip"]["pnl_per_unit"] == round(
+        sell["round_trip"]["exit_price"] - sell["round_trip"]["entry_vwap"], 10)
+    # posição zerada: estado do ciclo é terminal
+    state = c.get("/v1/state").json()
+    assert state["positions"].get("BTCUSDT", 0.0) < 1e-12
+
+
+def test_exit_engine_rejects_invalid_flow(tmp_path):
+    """Estado fora do enum / transição inválida nunca passa (fail-closed)."""
+    from core.exit_engine import ExitEngine, ExitEngineError
+    with pytest.raises(ExitEngineError):
+        ExitEngine().transition("x", "OPEN")           # SIGNAL -> OPEN direto
+    with pytest.raises(ExitEngineError):
+        ExitEngine().set_state("x", "MAYBE")          # estado inventado
