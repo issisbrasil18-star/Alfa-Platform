@@ -135,22 +135,22 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 | PASS | Assinatura validada + ordem demo mínima executada e reconciliada |
 | Gate | Gate 2 |
 
-### P0-10 · Auditoria completa — 🟡
+### P0-10 · Auditoria completa — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Cadeia hash do EventStore + `chain_ok` na API existem. Falta: verificação de auditoria como ROTINA (não só endpoint) e exportação assinada periódica. |
-| Arquivo | `modules/qsx-aos/observability/audit_check.py` (novo, empacota o que existe) |
-| PASS | Falha de cadeia detectada em < 1 ciclo e alertada |
+| Arquivo | ✅ `modules/qsx-aos/observability/audit_check.py` (rotina: cadeia + lineage por tipo de evento + exits com reason + fills completos; FAIL emite AUDIT_ALERT no próprio store, que vira ALERTA no /v1/ops) + `scripts/audit_loop.py` (loop contínuo, JSONL, FAIL = exit 2; store adulterado = detectado na carga, <1 ciclo) |
+| PASS | ✅ ALCANÇADO em teste: adulteração SQLite → recusa na carga (<1 ciclo); lineage/saída/fill incompletos → AUDIT_ALERT auditável + ALERTA no /v1/ops |
 | Gate | G9 |
 
-### P0-11 · Recuperação após restart — 🟡
+### P0-11 · Recuperação após restart — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Core tem recovery/snapshots/checkpoints do EventStore e State Engine (testados). Falta o DRILL: matar o processo live no meio de um ciclo, reiniciar, provar reconstrução do estado pendente sem ordem duplicada. |
-| Evidência | Log do drill → `docs/gates/evidence/restart_drill.md` |
-| PASS | Restart → estado reconstruído, zero duplicação, zero ordem órfã |
+| Evidência | ✅ `docs/gates/evidence/restart_drill.md` gerado por `scripts/restart_drill.py`: SIGKILL REAL no meio do ciclo (worker com 200 fills), WAL recupera, cadeia íntegra (23 eventos), estado reconstruído, replay sem duplicação, resubmit = already_placed, reconcile_all limpo |
+| PASS | ✅ ALCANÇADO (6/6 checks do drill; veredito PASS no artefato) |
 | Gate | Gate 2 |
 
 ### P0-12 · Gates com evidência objetiva — ✅ IMPLEMENTADO (06/10/2026)

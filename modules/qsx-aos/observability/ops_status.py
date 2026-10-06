@@ -85,6 +85,8 @@ def snapshot(store: EventStore, positions=None, market=None,
     mk = market_info(market)
     counters = _order_counters(store)
     recon = _last_reconciliation(store)
+    audit_alerts = [e for e in store.events if e["type"] == "AUDIT_ALERT"]
+    last_audit = (audit_alerts[-1]["payload"] if audit_alerts else None)
 
     ks = {"engaged": False, "reason": None}
     if kill_switch is not None:
@@ -114,6 +116,10 @@ def snapshot(store: EventStore, positions=None, market=None,
     if counters["orphan_orders_detected"] > 0:
         alerts.append({"code": "ORPHAN_ORDER_DETECTED",
                        "detail": f"count={counters['orphan_orders_detected']}"})
+    if last_audit:
+        codes = [f["code"] for f in (last_audit.get("findings") or [])]
+        alerts.append({"code": "AUDIT_FAILURE",
+                       "detail": f"findings={codes}"})
     if live_trading_enabled and not ks["engaged"] and mode == "LIVE":
         # operando LIVE sem kill switch armado é o estado normal —
         # mas o snapshot nunca esconde que está vivo
@@ -139,5 +145,8 @@ def snapshot(store: EventStore, positions=None, market=None,
                 sum(float(q or 0) for q in positions.values()), 10),
         },
         "reconciliation": recon,
+        "audit": {"last_alert": last_audit is not None,
+                  "findings_count": len((last_audit or {}).get("findings")
+                                        or [])},
         "alerts": alerts,
     }

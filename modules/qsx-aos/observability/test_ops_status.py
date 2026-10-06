@@ -93,3 +93,17 @@ def test_order_counters_from_store(tmp_path):
     assert snap["orders"]["paper_fills"] == 1
     assert snap["orders"]["live_auth_rejected"] == 1
     assert snap["health"]["event_count"] == 2
+
+
+# ------------------------- P0-10: AUDIT_ALERT vira alerta no /v1/ops
+def test_audit_alert_surfaced(tmp_path):
+    store = EventStore(str(tmp_path / "s.db"))
+    store.append("PAPER_SIGNAL", {"action": "buy"})  # lineage ausente
+    from observability.audit_check import AuditCheck
+    report = AuditCheck(store).run()
+    assert report["verdict"] == "FAIL"
+    snap = snapshot(store)
+    codes = [a["code"] for a in snap["alerts"]]
+    assert "AUDIT_FAILURE" in codes
+    assert snap["audit"]["last_alert"] is True
+    assert snap["audit"]["findings_count"] >= 1
