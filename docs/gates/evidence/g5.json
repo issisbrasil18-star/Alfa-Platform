@@ -1,0 +1,30 @@
+{
+  "gate": "G5",
+  "name": "Segredos",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {
+    "files_scanned_hits": []
+  },
+  "checks": [
+    {
+      "name": "no_secrets_in_versioned_files",
+      "expected": [],
+      "actual": [],
+      "pass": true
+    },
+    {
+      "name": "no_env_file",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "connector_reads_env_only",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ]
+}

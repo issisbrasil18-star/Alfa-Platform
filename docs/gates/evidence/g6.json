@@ -1,0 +1,34 @@
+{
+  "gate": "G6",
+  "name": "Fronteira BRL",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {},
+  "checks": [
+    {
+      "name": "no_fx_vetoed",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "stale_fx_vetoed",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "fresh_fx_allows",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "over_brl250_vetoed",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ]
+}

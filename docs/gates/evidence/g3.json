@@ -1,0 +1,63 @@
+{
+  "gate": "G3",
+  "name": "Isolamento de execução",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {
+    "api_routes": [
+      "/",
+      "/v1/health",
+      "/v1/paper/run",
+      "/v1/ops",
+      "/v1/state",
+      "/v1/events",
+      "/v1/events/{correlation_id}",
+      "/v1/audit/verify"
+    ]
+  },
+  "checks": [
+    {
+      "name": "no_token_rejected",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "auth_rejected_audited",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "no_order_placed_without_token",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "tampered_token_rejected",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "token_binds_order_qty",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "decision_hash_required",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "api_has_no_order_routes",
+      "expected": [],
+      "actual": [],
+      "pass": true
+    }
+  ]
+}

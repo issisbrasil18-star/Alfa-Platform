@@ -1,0 +1,34 @@
+{
+  "gate": "G4",
+  "name": "Idempotência + kill switch",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {},
+  "checks": [
+    {
+      "name": "replay_5x_single_order",
+      "expected": 1,
+      "actual": 1,
+      "pass": true
+    },
+    {
+      "name": "exchange_saw_one_place",
+      "expected": 1,
+      "actual": 1,
+      "pass": true
+    },
+    {
+      "name": "kill_blocks_new_orders",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "zero_orders_post_halt",
+      "expected": 1,
+      "actual": 1,
+      "pass": true
+    }
+  ]
+}

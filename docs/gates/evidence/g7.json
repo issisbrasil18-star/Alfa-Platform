@@ -1,0 +1,30 @@
+{
+  "gate": "G7",
+  "name": "Auditoria",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {
+    "store_path": "alfa_events.db"
+  },
+  "checks": [
+    {
+      "name": "chain_integrity",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "orders_have_correlation",
+      "expected": [],
+      "actual": [],
+      "pass": true
+    },
+    {
+      "name": "tamper_detected",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ]
+}

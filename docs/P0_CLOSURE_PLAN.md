@@ -153,13 +153,13 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 | PASS | Restart → estado reconstruído, zero duplicação, zero ordem órfã |
 | Gate | Gate 2 |
 
-### P0-12 · Gates com evidência objetiva — 🔴
+### P0-12 · Gates com evidência objetiva — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Nenhum gate é marcado PASS à mão. Cada gate ganha um gerador de evidência que inspeciona o sistema e emite `docs/gates/evidence/<gate>.json` com veredito calculado. |
-| Arquivo | `scripts/gate_evidence.py` (novo) |
-| PASS | `gate_evidence.py --all` emite veredito por gate; PASS somente com evidência |
+| Arquivo | ✅ `scripts/gate_evidence.py` (G1-G10; calcula cada veredito na execução e emite `docs/gates/evidence/<gate>.json`) |
+| PASS | ✅ `--all` emite veredito por gate; PASS só com todos os checks verdes. Estado atual calculado: G3-G10 PASS; G1 FAIL (aguarda 90 dias de cycler); G2 FAIL (aguarda chaves demo OKX do owner) |
 | Gate | Todos |
 
 ### P0-13 · Track record 90 dias — 🟡 (ferramenta pronta, relógio parado)

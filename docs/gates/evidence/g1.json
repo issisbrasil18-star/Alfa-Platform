@@ -1,0 +1,64 @@
+{
+  "gate": "G1",
+  "name": "Track record",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "FAIL",
+  "inputs": {
+    "store_path": "alfa_events.db",
+    "jsonl": "./track_record.jsonl",
+    "round_trips": 0,
+    "fills": 0,
+    "max_cycle_gap_s": 0.0
+  },
+  "checks": [
+    {
+      "name": "days_min_90",
+      "expected": true,
+      "actual": false,
+      "pass": false
+    },
+    {
+      "name": "days_actual",
+      "expected": ">=90",
+      "actual": 0.0,
+      "pass": false
+    },
+    {
+      "name": "chain_ok",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "sharpe_min_1_5",
+      "expected": ">=1.5",
+      "actual": 0.0,
+      "pass": false
+    },
+    {
+      "name": "sortino_min_2_0",
+      "expected": ">=2.0",
+      "actual": 0.0,
+      "pass": false
+    },
+    {
+      "name": "max_drawdown_lt_10pct_pct",
+      "expected": "<10",
+      "actual": 0.0,
+      "pass": true
+    },
+    {
+      "name": "exits_with_reason",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "no_cycle_gap_gt_1h",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ]
+}

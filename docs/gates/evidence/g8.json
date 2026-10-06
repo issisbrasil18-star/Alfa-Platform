@@ -1,0 +1,28 @@
+{
+  "gate": "G8",
+  "name": "Recuperação",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {},
+  "checks": [
+    {
+      "name": "state_reconstructed_equal",
+      "expected": "{\"BTCUSDT\": 1.0}",
+      "actual": "{\"BTCUSDT\": 1.0}",
+      "pass": true
+    },
+    {
+      "name": "no_duplicate_events",
+      "expected": 2,
+      "actual": 2,
+      "pass": true
+    },
+    {
+      "name": "replay_no_duplication",
+      "expected": 2,
+      "actual": 2,
+      "pass": true
+    }
+  ]
+}

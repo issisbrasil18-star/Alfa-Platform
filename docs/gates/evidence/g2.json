@@ -1,0 +1,54 @@
+{
+  "gate": "G2",
+  "name": "Conector + reconciliação",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "FAIL",
+  "inputs": {
+    "notes": "aguarda chaves DEMO do owner no vault"
+  },
+  "checks": [
+    {
+      "name": "okx_reachable",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "clock_drift_lt_1s_ms",
+      "expected": "<1000",
+      "actual": 83.4,
+      "pass": true
+    },
+    {
+      "name": "demo_keys_present",
+      "expected": true,
+      "actual": false,
+      "pass": false
+    },
+    {
+      "name": "demo_order_executed",
+      "expected": true,
+      "actual": false,
+      "pass": false
+    },
+    {
+      "name": "demo_order_reconciled",
+      "expected": true,
+      "actual": false,
+      "pass": false
+    },
+    {
+      "name": "mismatch_halts",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "halt_audited",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ]
+}

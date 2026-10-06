@@ -1,0 +1,28 @@
+{
+  "gate": "G9",
+  "name": "Ativação humana",
+  "generated_at": "2026-10-06T20:17:44Z",
+  "generator": "scripts/gate_evidence.py",
+  "verdict": "PASS",
+  "inputs": {},
+  "checks": [
+    {
+      "name": "missing_env_flag_inactive",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "missing_activation_file_inactive",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "missing_credentials_inactive",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ]
+}
