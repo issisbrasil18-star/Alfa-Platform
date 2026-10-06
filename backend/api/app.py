@@ -32,6 +32,8 @@ def create_app(store_path=None, market=None, generator=None):
     quant = QuantEngine(store, registry=registry)
     market = market or market_service_from_env()
     generator = generator or ConfluenceSignalGenerator()
+    import time as _time
+    _process_started_ms = _time.time() * 1000.0
 
     app = FastAPI(
         title="Alfa-Platform API", version=VERSION,
@@ -220,6 +222,20 @@ def create_app(store_path=None, market=None, generator=None):
                 "remaining_qty": result.get("remaining_qty"),
                 "events": [e["type"] for e in result["events"]],
                 **_paper_meta()}
+
+    @app.get("/v1/ops")
+    def ops():
+        """P0-07: snapshot operacional determinístico com ALERTAS."""
+        _project_state()
+        from observability.ops_status import snapshot
+        return snapshot(
+            store,
+            positions=engine_state.state["positions"],
+            market=market,
+            mode="PAPER",
+            live_trading_enabled=False,
+            process_started_ms=_process_started_ms,
+        )
 
     @app.get("/v1/state")
     def state():

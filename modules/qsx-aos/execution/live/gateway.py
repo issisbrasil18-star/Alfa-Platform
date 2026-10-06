@@ -224,6 +224,64 @@ class LiveExecutionGateway:
                 "exchange_order_id": remote.get("orderId"),
                 "status": remote.get("status")}
 
+    # --------------------------------------------- P0-06: reconciliação total
+    def reconcile_all(self):
+        """P0-06: reconcilia ordem a ordem no startup e em loop contínuo.
+
+        Fail-closed: qualquer divergência ou órfã engaja o kill switch
+        (zero novas ordens) e emite alerta auditável no EventStore.
+        Retorna relatório determinístico para /v1/ops e gate_evidence.
+        """
+        self._guard()
+        report = {"checked": 0, "mismatches": 0, "halted": False,
+                  "details": []}
+
+        # 1) ordens locais conferidas contra a exchange
+        placed = self.store.by_type("LIVE_ORDER_PLACED")
+        seen_ids = set()
+        for e in placed:
+            p = e["payload"]
+            cli = p.get("client_order_id")
+            if not cli or cli in seen_ids:
+                continue          # idempotência: só a última visão da ordem
+            seen_ids.add(cli)
+            report["checked"] += 1
+            try:
+                res = self.reconcile(p.get("symbol"), cli)
+            except (ConnectorError, LiveHalted):
+                # reconcile órfã/erro já engajou o halt e auditou
+                report["halted"] = True
+                report["details"].append(
+                    {"client_order_id": cli, "outcome": "halt"})
+                continue
+            entry = {"client_order_id": cli,
+                     "remote_status": res.get("remote_status"),
+                     "mismatch": res.get("mismatch", False)}
+            if res.get("mismatch"):
+                report["mismatches"] += 1
+            report["details"].append(entry)
+
+        # 2) órfãs remotas: ordem na exchange que não existe localmente
+        lister = getattr(self.connector, "list_open_orders", None)
+        if callable(lister):
+            for remote in lister():
+                cli = remote.get("clientOrderId")
+                if cli and cli not in seen_ids:
+                    self.store.append("LIVE_ORPHAN_ORDER_DETECTED", {
+                        "client_order_id": cli,
+                        "remote_status": remote.get("status"),
+                        "idempotency_key": f"orphan-{cli}"},
+                        correlation_id=cli)
+                    self.kill_switch.engage(
+                        f"ordem órfã na exchange: {cli}",
+                        store=self.store, correlation_id=cli)
+                    report["halted"] = True
+                    report["details"].append(
+                        {"client_order_id": cli, "outcome": "orphan_halt"})
+
+        report["halted"] = report["halted"] or self.kill_switch.engaged()
+        return report
+
     def reconcile(self, symbol, client_order_id):
         """Confere o estado remoto da ordem. Divergência grave = halt."""
         self._guard()

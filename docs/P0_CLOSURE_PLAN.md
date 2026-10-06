@@ -91,28 +91,28 @@ Legenda de status: ✅ VERIFICADO (código + teste) · 🟡 PARCIAL · 🔴 IMPL
 | PASS | Drill executado com cancelamento < 1s e zero ordens pós-halt |
 | Gate | G4 (nosso LIVE_READINESS) |
 
-### P0-06 · Reconciliação contínua — 🟡
+### P0-06 · Reconciliação contínua — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Comparação local vs exchange existe (ordem a ordem, com halt em mismatch). Falta: loop contínuo na operação live + reconciliação no startup (após restart) cobrindo saldo, posição, ordens abertas, fees. |
-| Arquivo | `gateway.py` (existe) + `scripts/reconcile_loop.py` (novo) |
+| Arquivo | ✅ `gateway.reconcile_all()` (startup + total, órfãs via list_open_orders quando o conector expõe) + `scripts/reconcile_loop.py` (loop contínuo com JSONL; halted = exit 2) |
 | Interface | `reconcile(symbol, client_order_id)` (existe) + `reconcile_all()` no startup |
 | Teste | Extensão `test_gateway.py`: startup com ordem remota órfã → halt antes de qualquer nova ordem |
 | Evidência | Relatório de reconciliação de um dia de demo no OKX |
-| PASS | Mismatch → zero novas entradas, alerta emitido, halt registrado |
+| PASS | ✅ ALCANÇADO em teste: órfã remota no startup → KILL_SWITCH_ENGAGED + LIVE_ORPHAN_ORDER_DETECTED antes de qualquer nova ordem; mismatch REJECTED → halt auditado; relatório determinístico {checked, mismatches, halted, details} |
 | Gate | G2/G8 (nosso: Gate 2) |
 
-### P0-07 · Observabilidade operacional — 🔴
+### P0-07 · Observabilidade operacional — ✅ IMPLEMENTADO (06/10/2026)
 
 | Campo | Valor |
 |---|---|
 | Item | Painel de operação (não dashboard bonito): modo, health, uptime, kill switch, status de gates, fonte/latência/frescura do mercado, exposição por ordem e global, ordens submetidas/preenchidas/rejeitadas, posições, reconciliação, ALERTAS. |
-| Arquivo | `modules/qsx-aos/observability/ops_status.py` (novo) + endpoint `/v1/ops` na API + seção no dashboard |
+| Arquivo | ✅ `modules/qsx-aos/observability/ops_status.py` + endpoint `/v1/ops` (snapshot: modo, health/chain, uptime, kill switch, mercado fonte/frescura, contadores de ordens, posições, exposição, reconciliação, ALERTAS) |
 | Interface | `ops_status.snapshot() -> dict` determinístico |
 | Teste | `test_ops_status.py`: cada campo presente; kill engajado aparece como ALERTA |
 | Evidência | Snapshot de um ciclo real de cycler |
-| PASS | Nenhum alerta silencioso: todo evento crítico aparece no snapshot |
+| PASS | ✅ ALCANÇADO: 6 testes (kill engajado, mercado velho/vazio, mismatch de reconciliação, órfã, cadeia quebrada, contadores) + snapshot real do cycler em sandbox exibindo MARKET_NO_DATA antes do 1º fetch e zero alertas depois |
 | Gate | G10 (operação) |
 
 ### P0-08 · Banco de produção — PostgreSQL — 🔴 decisão condicional

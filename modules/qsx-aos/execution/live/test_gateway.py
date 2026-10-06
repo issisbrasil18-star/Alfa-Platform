@@ -273,3 +273,64 @@ def test_auth_mode_mismatch_rejected(tmp_path):
                        auth_token=auth_token(order(), mode="LIVE"),
                        signal_id="s1")
     assert "MODE_MISMATCH" in str(ei.value)
+
+
+# ------------------------------- P0-06: reconcile_all (startup + contínuo)
+class ListingFakeConnector(FakeConnector):
+    """Conector com list_open_orders p/ detecção de órfãs remotas."""
+
+    def __init__(self, status="NEW", open_orders=None, **kw):
+        super().__init__(status=status, **kw)
+        self.open_orders = open_orders or []
+
+    def list_open_orders(self):
+        return self.open_orders
+
+
+def _place(gateway):
+    return gateway.submit(order(), signal_id="s1", intent="entry",
+                          **submit_kwargs(), auth_token=auth_token(order()))
+
+
+def test_reconcile_all_startup_ok(tmp_path):
+    gateway, store = build(
+        tmp_path, connector=ListingFakeConnector(status="NEW"))
+    assert _place(gateway)["outcome"] == "placed"
+    report = gateway.reconcile_all()
+    assert report["checked"] == 1 and report["halted"] is False
+    assert report["mismatches"] == 0
+    assert any(e["type"] == "LIVE_RECONCILIATION" for e in store.events)
+
+
+def test_reconcile_all_startup_orphan_halts_before_new_orders(tmp_path):
+    """Ordem remota órfã: halt ANTES de qualquer nova ordem (PASS P0-06)."""
+    gateway, store = build(tmp_path, connector=ListingFakeConnector(
+        status="NEW",
+        open_orders=[{"clientOrderId": "ALFA-ORPHAN-1", "status": "NEW"}]))
+    report = gateway.reconcile_all()
+    assert report["halted"] is True
+    assert gateway.kill_switch.engaged() is True
+    assert any(e["type"] == "LIVE_ORPHAN_ORDER_DETECTED" for e in store.events)
+    # alerta registrado e ZERO novas ordens saem depois do halt
+    with pytest.raises(LiveHalted):
+        _place(gateway)
+
+
+def test_reconcile_all_mismatch_halts_and_audits(tmp_path):
+    gateway, store = build(tmp_path)
+    assert _place(gateway)["outcome"] == "placed"
+    gateway.connector.status = "REJECTED"  # divergência grave no remoto
+    report = gateway.reconcile_all()
+    assert report["halted"] is True and report["mismatches"] >= 1
+    assert gateway.kill_switch.engaged() is True
+    types = [e["type"] for e in store.events]
+    assert "LIVE_RECONCILIATION" in types and "KILL_SWITCH_ENGAGED" in types
+
+
+def test_reconcile_all_skips_duplicate_local_views(tmp_path):
+    """Idempotência local: várias visões da mesma ordem = 1 check."""
+    gateway, store = build(tmp_path, connector=ListingFakeConnector())
+    assert _place(gateway)["outcome"] == "placed"
+    assert _place(gateway)["outcome"] == "already_placed"  # mesma ordem
+    report = gateway.reconcile_all()
+    assert report["checked"] == 1

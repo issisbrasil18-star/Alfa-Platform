@@ -8,7 +8,7 @@ Aplicação consolidada do ecossistema de trading — **PAPER_ONLY / RESEARCH**.
 
 | Componente | Caminho | Testes |
 |---|---|---|
-| QSX-AOS Core (soberano: risco, execução paper + live hard-gated, ExecutionAuthorization P0-01, Exit Engine formal P0-03, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 182 |
+| QSX-AOS Core (soberano: risco, execução paper + live hard-gated, ExecutionAuthorization P0-01, Exit Engine formal P0-03, governança, event store, state engine, contratos) | `modules/qsx-aos/` | 192 |
 | Saúde de mercado RC 1.6 (latência de tick, profundidade/imbalance/spread do livro, `MARKET_HEALTH_CHECK` idempotente no EventStore) | `modules/qsx-aos/market/`, `observability/health_monitor.py` | 15 |
 | Serviço de dados de mercado (klines públicos Binance **ou Coinbase**, só candle fechado, cache 60s, fail-closed; `MARKET_DATA_SOURCE` — no BR use coinbase) | `backend/services/market/` | 20 (junto com sinais) |
 | Gerador de sinal por confluência (EMA21 + RSI14 + regime ADX) **com saídas: stop 2% > realize 4% > quebra de tendência; venda fecha posição inteira** | `backend/services/signals/` | idem |
@@ -66,7 +66,7 @@ Toda autoridade vive em `modules/qsx-aos`. Os adapters em `backend/{risk,governa
 ## Testes
 
 ```bash
-cd modules/qsx-aos && python3 -m pytest -q tests        # 182 (G0 T1-T8, market health RC 1.6, exit engine P0-03)
+cd modules/qsx-aos && python3 -m pytest -q tests        # 192 (G0 T1-T8, market health RC 1.6, exit engine P0-03, reconcile_all P0-06, ops_status P0-07)
 python3 -m pytest backend/services/tests -q              # 9
 python3 -m pytest backend/api/tests -q                   # 7
 python3 -m pytest frontend/dashboard/tests -q            # 4

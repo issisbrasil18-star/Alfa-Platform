@@ -199,3 +199,44 @@ def test_exit_engine_rejects_invalid_flow(tmp_path):
         ExitEngine().transition("x", "OPEN")           # SIGNAL -> OPEN direto
     with pytest.raises(ExitEngineError):
         ExitEngine().set_state("x", "MAYBE")          # estado inventado
+
+
+# ------------------------- P0-07: /v1/ops com alertas
+class FreshCacheMarket(FakeMarket):
+    """FakeMarket com cache local fresco: /v1/ops sem alerta de mercado."""
+    def __init__(self, candles):
+        super().__init__(candles)
+        import time
+        self._cache = {("BTCUSDT", "5m", 100): (
+            time.time(), candles)}
+
+
+def test_ops_endpoint_fields_and_alerts(tmp_path):
+    mk = FreshCacheMarket(trending_candles())
+    app = create_app(store_path=str(tmp_path / "o.db"), market=mk)
+    c = TestClient(app)
+    ops = c.get("/v1/ops").json()
+    for key in ("mode", "live_trading_enabled", "uptime_seconds",
+                "health", "kill_switch", "market", "orders", "positions",
+                "exposure", "reconciliation", "alerts"):
+        assert key in ops, f"campo faltando no /v1/ops: {key}"
+    assert ops["mode"] == "PAPER"
+    assert ops["live_trading_enabled"] is False
+    assert ops["health"]["chain_ok"] is True
+    assert isinstance(ops["alerts"], list)
+    # sadio: nenhum alerta
+    assert ops["alerts"] == []
+
+
+def test_ops_market_stale_becomes_alert(tmp_path):
+    class StaleMarket:
+        def __init__(self):
+            self._cache = {}
+        def fetch_candles(self, **kw):
+            return []
+    app = create_app(store_path=str(tmp_path / "o2.db"),
+                     market=StaleMarket())
+    c = TestClient(app)
+    ops = c.get("/v1/ops").json()
+    codes = [a["code"] for a in ops["alerts"]]
+    assert "MARKET_NO_DATA" in codes  # cache vazio = alerta, não silêncio
